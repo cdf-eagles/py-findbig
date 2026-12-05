@@ -228,3 +228,9 @@ Work is squash merged into `main` through pull requests from `fix/`, `feat/`, `m
 `build/`, `dependabot/`, and `ignore/` pull requests do not bump the version and ship with the next release.
 
 Tool versions live in one place each: Python tools in `ci/requirements.txt`, pre-commit hooks in `.pre-commit-config.yaml`, the test containers' images in `packaging/test/*/Dockerfile`, the gitleaks and Snyk CLI releases in the CI workflow's `env:` block and the nFPM release in the Packages workflow's, each with its SHA-256 checksum, and the FreeBSD release in the Packages workflow's `FREEBSD_RELEASE`. Dependabot updates the first three; the weekly Tool drift job opens an issue when gitleaks, the Snyk CLI, or nFPM has a newer release, and the FreeBSD release is raised by hand.
+
+## Licenses
+
+The files in this repository are under the [BSD 3-Clause license](LICENSE). `findbig` is a Python implementation of Jason Fesler's Perl 5 `findbig` script, credited above; this repository does not contain the Perl script.
+
+The release packages (`.deb`, `.rpm`, `.apk`, and the FreeBSD package) and the Homebrew formula install `findbig` and its manual page. `findbig` uses only the Python standard library, and the packages depend on the system's Python 3 (Python Software Foundation License 2.0), which they do not bundle.
