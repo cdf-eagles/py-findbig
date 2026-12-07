@@ -1,5 +1,7 @@
 # Changelog
 
+- 2026-12-06
+  - Continuous integration (CI) pins the Snyk command-line tool 1.1309.1 (by version and checksum) in place of 1.1308.4, the newest releases the CI runners can install. Found internally from backlog item 637.
 - 2026-12-05
   - The README's Licenses section names the repository's license, credits the Perl original, and names the license of the Python the packages depend on. Found internally from backlog item 712.
 - 2026-11-23
