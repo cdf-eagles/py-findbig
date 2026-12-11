@@ -1,4 +1,4 @@
-FROM alpine:3.24.4
+FROM alpine:3.25.0
 ARG VERSION
 ARG PKGDIR=dist
 ARG APK_PUBKEY
