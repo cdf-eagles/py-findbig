@@ -16,7 +16,7 @@ It has been tested on macOS and FreeBSD, and it should work on other UNIX and Li
 
 Each [release](https://github.com/cdf-eagles/py-findbig/releases) from v0.5.0 on publishes packages that install the command as `findbig`, with its manual page (`man findbig`), and depend on the distribution's `python3`.
 
-From v0.7.0 on, the account's package repository, [packages](https://github.com/cdf-eagles/packages) (served at <https://cdf-eagles.github.io/packages/>), serves the Linux packages, so the package manager installs them and offers each new release as an upgrade:
+From v0.7.0 on, the account's package repository, [packages](https://github.com/cdf-eagles/packages) (served at <https://cdf-eagles.github.io/packages/>), serves the Linux and FreeBSD packages, so the package manager installs them and offers each new release as an upgrade:
 
 * Debian and Ubuntu:
   * `sudo install -d -m 0755 /etc/apt/keyrings`
@@ -30,10 +30,14 @@ From v0.7.0 on, the account's package repository, [packages](https://github.com/
   * `sudo wget -qO /etc/apk/keys/py-findbig.rsa.pub https://cdf-eagles.github.io/packages/py-findbig.rsa.pub`
   * `echo https://cdf-eagles.github.io/packages/alpine | sudo tee -a /etc/apk/repositories`
   * `sudo apk update && sudo apk add findbig`
+* FreeBSD 15 (amd64):
+  * `sudo mkdir -p /usr/local/etc/ssl/pkg /usr/local/etc/pkg/repos`
+  * `sudo fetch -o /usr/local/etc/ssl/pkg/py-findbig.rsa.pub https://cdf-eagles.github.io/packages/py-findbig.rsa.pub`
+  * `sudo fetch -o /usr/local/etc/pkg/repos/packages.conf https://cdf-eagles.github.io/packages/packages.conf`
+  * `sudo pkg update && sudo pkg install findbig`, which takes `python3` from the FreeBSD repository
 * macOS with [Homebrew](https://brew.sh): `brew install cdf-eagles/tap/findbig` installs the command and its manual page from the account's tap ([homebrew-tap](https://github.com/cdf-eagles/homebrew-tap)), with Homebrew's Python, and `brew upgrade findbig` takes each new release; no download is needed.
-* FreeBSD 15: download `findbig-0.7.0.pkg` from the release, then `sudo pkg install python3` and `sudo pkg add ./findbig-0.7.0.pkg`. `pkg add` takes dependencies only from the package's own directory, so `python3` comes from the FreeBSD repository first, and `pkg upgrade` does not offer new releases.
 
-The Linux packages also install from a downloaded release file, without the repository (v0.7.0's file names): `sudo apt install ./findbig_0.7.0_all.deb`, `sudo dnf install ./findbig-0.7.0-1.noarch.rpm`, or, after installing the `.apk` key as above, `sudo apk add ./findbig_0.7.0_noarch.apk`. The `.rpm` is signed with the repository's OpenPGP key from v0.7.0 on (`packaging/packages-signing.asc`).
+The packages also install from a downloaded release file, without the repository (v0.7.0's file names): `sudo apt install ./findbig_0.7.0_all.deb`, `sudo dnf install ./findbig-0.7.0-1.noarch.rpm`, after installing the `.apk` key as above `sudo apk add ./findbig_0.7.0_noarch.apk`, or on FreeBSD `sudo pkg install python3` then `sudo pkg add ./findbig-0.7.0.pkg`, since `pkg add` takes dependencies only from the package's own directory. Installed that way, the package manager does not offer new releases. The `.rpm` is signed with the repository's OpenPGP key from v0.7.0 on (`packaging/packages-signing.asc`).
 
 `SHA256SUMS` and the build provenance attestations cover every package, as they do `findbig.py` (below).
 

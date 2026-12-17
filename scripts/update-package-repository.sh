@@ -1,9 +1,10 @@
 #!/bin/sh
-# Add a release's Linux packages to the account's package repository.
+# Add a release's Linux and FreeBSD packages to the account's package
+# repository.
 #
 # lines prints the manifest lines for a release from its SHA256SUMS file:
 # one "<tag> <release candidate tag> <file> <sha256>" line for each of the
-# .deb, .rpm, and .apk, and refuses a checksum file that lacks one of them
+# .deb, .rpm, .apk, and .pkg, and refuses a checksum file that lacks one of them
 # or holds a malformed entry. pr reads sources/py-findbig.txt from the
 # package repository, appends the release's lines on a new branch through
 # the GitHub API, and opens a pull request; it needs gh with a token that
@@ -68,7 +69,7 @@ lines() {
 		exit 2
 	}
 	version=${tag#v}
-	for file in "findbig_${version}_all.deb" "findbig-${version}-1.noarch.rpm" "findbig_${version}_noarch.apk"; do
+	for file in "findbig_${version}_all.deb" "findbig-${version}-1.noarch.rpm" "findbig_${version}_noarch.apk" "findbig-${version}.pkg"; do
 		n=$(awk -v f="$file" '$2 == f || $2 == "*" f { n++ } END { print n + 0 }' "$sums")
 		if [ "$n" -ne 1 ]; then
 			echo "expected one ${file} line in $sums, found $n" >&2
@@ -121,7 +122,7 @@ pr() {
 		-f "sha=${blob}" -f "branch=${branch}" >/dev/null
 	gh pr create --repo "$PACKAGES_REPO" --base main --head "$branch" \
 		--title "findbig ${version}" \
-		--body "Adds py-findbig ${tag}'s .deb, .rpm, and .apk to ${LIST_PATH}, with the release candidate tag ${rc} their attestations name. Opened by the ${tag} release workflow."
+		--body "Adds py-findbig ${tag}'s .deb, .rpm, .apk, and .pkg to ${LIST_PATH}, with the release candidate tag ${rc} their attestations name. Opened by the ${tag} release workflow."
 }
 
 [ $# -ge 1 ] || usage
