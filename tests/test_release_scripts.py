@@ -320,6 +320,7 @@ FILES_060 = (
 )
 SUMS_060 = "".join(f"{value}  {name}\n" for value, name in FILES_060)
 DEB_SUM = FILES_060[3][0]
+PKG_SUM = FILES_060[1][0]
 
 LINES_060 = [
     "v0.6.0 v0.6.0-rc.1 findbig_0.6.0_all.deb "
@@ -328,6 +329,8 @@ LINES_060 = [
     "f18bd26f45b9c06f432ab780a1c8ffb5c22fd725aa3bd3730f498bb31ea2087c",
     "v0.6.0 v0.6.0-rc.1 findbig_0.6.0_noarch.apk "
     "eabf6afe5cbd8b0fc29338e192cc8e593bcb62801afc3c42ec81c5ad9b4ae93f",
+    "v0.6.0 v0.6.0-rc.1 findbig-0.6.0.pkg "
+    "e0ef51552cbc32466af2e29d1f85345ca43e9554b64524f20ac9e5ee9e8b639c",
 ]
 
 
@@ -349,8 +352,8 @@ class TestUpdatePackageRepository(unittest.TestCase):
         """Run the script; return the exit code, stdout, and stderr."""
         return run(["sh", UPDATE_PACKAGES, *args])
 
-    def test_lines_list_the_three_packages(self):
-        """Each Linux package gets one line with its tags and checksum."""
+    def test_lines_list_the_four_packages(self):
+        """Each package, FreeBSD's included, gets one manifest line."""
         code, out, err = self.update(
             "lines", "v0.6.0", "v0.6.0-rc.1", self.sums
         )
@@ -368,6 +371,17 @@ class TestUpdatePackageRepository(unittest.TestCase):
             self.assertEqual(code, 2, out + err)
             self.assertIn("expected one findbig_0.6.0_all.deb line", err)
             self.assertEqual(out, "")
+
+    def test_lines_need_the_freebsd_package(self):
+        """A checksum file without the .pkg is refused."""
+        pkg = f"{PKG_SUM}  findbig-0.6.0.pkg\n"
+        self.write(SUMS_060.replace(pkg, ""))
+        code, out, err = self.update(
+            "lines", "v0.6.0", "v0.6.0-rc.1", self.sums
+        )
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("expected one findbig-0.6.0.pkg line", err)
+        self.assertNotIn("findbig-0.6.0.pkg", out)
 
     def test_lines_refuse_a_bad_checksum(self):
         """A checksum that is not 64 lowercase hex digits is refused."""

@@ -1,5 +1,7 @@
 # Changelog
 
+- 2026-12-17
+  - A final release's pull request on the package repository, `packages`, also adds the FreeBSD package (`findbig-<version>.pkg`), which `packages` now serves from a signed FreeBSD pkg repository, so `pkg install findbig` works and `pkg upgrade` offers each new release; the README's Installation section gives the setup. Found internally from backlog item 782.
 - 2026-12-06
   - Continuous integration (CI) pins the Snyk command-line tool 1.1309.1 (by version and checksum) in place of 1.1308.4, the newest releases the CI runners can install. Found internally from backlog item 637.
 - 2026-12-05
