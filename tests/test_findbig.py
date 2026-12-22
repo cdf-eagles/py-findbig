@@ -96,6 +96,11 @@ class TestFormatting(unittest.TestCase):
         for seconds, expected in cases:
             self.assertEqual(findbig.format_age(seconds), expected)
 
+    def test_future_times(self):
+        """A time ahead shows as future; one within a second as no age."""
+        self.assertEqual(findbig.format_age(-5), "future")
+        self.assertEqual(findbig.format_age(-0.5), "0.00 (sec)")
+
 
 class TestArguments(unittest.TestCase):
     """The command line arguments."""
@@ -267,6 +272,36 @@ class TestWalk(unittest.TestCase):
         self.assertTrue(line_for(output, self.big).endswith("2.0K"))
         self.assertTrue(line_for(output, locked).endswith("0B"))
 
+    @unittest.skipIf(os.geteuid() == 0, "root reads every directory")
+    def test_unreadable_directories_are_reported(self):
+        """Each one is counted on standard error and the status is 1."""
+        for name in ("locked-1", "locked-2"):
+            locked = os.path.join(self.top, name)
+            os.makedirs(locked)
+            os.chmod(locked, 0)
+            self.addCleanup(os.chmod, locked, 0o755)
+            code, out, err = run_main([self.top])
+            self.assertEqual(code, 1)
+            self.assertTrue(line_for(out, self.big).endswith("2.0K"))
+            count = name[-1]
+            noun = "directory" if count == "1" else "directories"
+            self.assertIn(f": {count} {noun} could not be read", err)
+            self.assertEqual(len(err.splitlines()), 1)
+
+    def test_readable_tree_reports_nothing(self):
+        """A tree read in full exits 0 with nothing on standard error."""
+        code, _, err = run_main([self.top])
+        self.assertEqual((code, err), (0, ""))
+
+    def test_future_time_fits_its_column(self):
+        """An entry dated ahead shows future and keeps the table aligned."""
+        ahead = time.time() + 86400
+        os.utime(self.big, (ahead, ahead))
+        output = run_findbig(self.top)
+        row = line_for(output, self.big)
+        self.assertIn(f"| {'future':<{findbig.AGE_WIDTH}} |", row)
+        self.assertEqual(len(row), len(output.splitlines()[1]))
+
     def test_symbolic_link_search_path(self):
         """A search path that is a link to a directory of files is walked."""
         link = os.path.join(self.tmp, "link")
@@ -312,6 +347,21 @@ class TestWalk(unittest.TestCase):
         self.assertIn(" - ", gone)
         self.assertTrue(line_for(output, gone_dir).endswith("0B"))
         self.assertTrue(line_for(output, self.top).endswith("2.0K"))
+
+    def test_vanished_directory_is_not_unreadable(self):
+        """A directory removed before it is read is not reported."""
+        gone = os.path.join(self.top, "gone")
+        real_scandir = os.scandir
+
+        def scandir(path):
+            if path == gone:
+                raise FileNotFoundError(path)
+            return real_scandir(path)
+
+        os.makedirs(gone)
+        with mock.patch.object(findbig.os, "scandir", scandir):
+            found = findbig.walk(self.top)
+        self.assertEqual((found.sizes[gone], found.unreadable), (0, []))
 
 
 class TestFileNames(unittest.TestCase):
@@ -359,7 +409,9 @@ class TestFileNames(unittest.TestCase):
             raw, encoding="utf-8", errors="strict", newline=""
         )
         with mock.patch.object(
-            findbig, "walk_sizes", return_value={"bad-\udcff\udcfe-name": 1}
+            findbig,
+            "walk",
+            return_value=findbig.Walk({"bad-\udcff\udcfe-name": 1}, []),
         ), contextlib.redirect_stdout(out):
             findbig.findbig("top", 5, csv_output=True)
         out.flush()

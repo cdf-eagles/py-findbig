@@ -3,6 +3,8 @@
 - 2026-12-22
   - The table shows a backslash doubled and every character of a name that cannot be printed, such as a line break or an escape character, as a backslash escape, where it wrote them to the terminal as they were; a file name can no longer split a row or send the terminal an escape sequence. Fixes issue #66; found internally from backlog item 812.
   - A name that is not valid 8-bit Unicode Transformation Format (UTF-8) no longer stops the table or `--csv` with a `UnicodeEncodeError` when standard output is UTF-8: the table shows each such byte as a backslash escape, and `--csv` writes it unchanged. Fixes issue #65; found internally from backlog item 811.
+  - A run that could not read a directory says so: after the output, one line on standard error gives the number of such directories, and the exit status is 1 where it was 0, so a script that checks the status now sees an incomplete total. A directory that only vanished during the walk is not reported. Fixes issue #64; found internally from backlog item 810.
+  - A time more than a second in the future shows as `future` in the table, where it showed a negative number of seconds wider than its column. Fixes issue #69; found internally from backlog item 815.
 - 2026-12-21
   - The `Packages` workflow reads the committed `.apk` public key's details into a variable before it checks for 4096 bits, instead of piping them through `head` and `grep -q`, which can close the pipe early and fail the step at random; shellcheck 0.12.0 refuses the old form. Found internally from backlog item 809.
 - 2026-12-17
