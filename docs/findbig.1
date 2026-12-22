@@ -6,6 +6,7 @@
 .Nd list the largest files and directories under a directory
 .Sh SYNOPSIS
 .Nm
+.Op Fl x
 .Op Fl n Ar lines
 .Op Fl -csv | Fl -json
 .Op Ar search_path
@@ -36,6 +37,8 @@ List at most
 .Ar lines
 entries, a whole number greater than 0.
 The default is the terminal's height less 5.
+.It Fl x , Fl -one-file-system
+Neither walk, count, nor list a file or directory on another file system than the search path's own.
 .It Fl -csv
 Write comma-separated values (CSV) instead of the table.
 .It Fl -json

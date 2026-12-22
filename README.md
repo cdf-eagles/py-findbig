@@ -56,6 +56,7 @@ Or download `findbig.py` and `SHA256SUMS` from a [release](https://github.com/cd
 * A directory's size is the total of the files below it; the size the file system reports for the directory itself is not counted, so an empty directory shows `0B`. A hard-linked file counts once for each of its names.
 * Sizes are apparent sizes (the bytes in each file), shown in bytes, then kilobytes (K), megabytes (M), gigabytes (G), or terabytes (T) of 1024 each. They are not what `du` shows: `du` counts disk blocks by default, and counts each directory's own size and each hard-linked file once.
 * Symbolic links are listed but not followed, and count as 0 bytes. The search path itself may be a symbolic link to a directory.
+* Every file system mounted under the search path is walked. With `-x` (`--one-file-system`), which is off by default, a file or directory on another file system than the search path's own is neither walked, counted, nor listed, as with `du -x`; `findbig -x /` then leaves out `/proc` and network mounts. File systems are told apart by device number; on macOS `/` and `/Users` share one, so `findbig -x /` still includes `/Users`.
 * A file or directory that vanishes during the walk, or a directory that cannot be read, counts as 0 bytes, and an age that cannot be read shows as `-`.
 * When a directory could not be read, the totals above it are too low, so after the output one line on standard error says how many there were, and the exit status is 1 instead of 0. A directory that only vanished during the walk is not reported.
 * A time more than a second in the future shows as `future` in the table.
@@ -75,23 +76,27 @@ The default number of lines is the terminal's height less 5: a standard 80x24 te
 
 ```
 $ findbig.py -h
-usage: findbig.py [-h] [-n LINES] [--csv | --json] [-V] [search_path]
+usage: findbig.py [-h] [-n LINES] [-x] [--csv | --json] [-V] [search_path]
 
 This script recursively finds the largest files/directories in the current
 working directory (default) or the specified directory.
 
 positional arguments:
-  search_path      If provided, program will search the provided path instead
-                   of the current working directory. (default: ./)
+  search_path           If provided, program will search the provided path
+                        instead of the current working directory. (default:
+                        ./)
 
 options:
-  -h, --help       show this help message and exit
-  -n, --num LINES  The number of lines to display. (default: 19)
-  --csv            Write comma-separated values (path, size in bytes, and UTC
-                   times) instead of the table. (default: False)
-  --json           Write a JSON array of objects (path, size in bytes, and UTC
-                   times) instead of the table. (default: False)
-  -V, --version    Show the release version (v0.7.1) and exit.
+  -h, --help            show this help message and exit
+  -n, --num LINES       The number of lines to display. (default: 19)
+  -x, --one-file-system
+                        Skip files and directories on file systems other than
+                        the search path's own. (default: False)
+  --csv                 Write comma-separated values (path, size in bytes, and
+                        UTC times) instead of the table. (default: False)
+  --json                Write a JSON array of objects (path, size in bytes,
+                        and UTC times) instead of the table. (default: False)
+  -V, --version         Show the release version (v0.7.1) and exit.
 
 Example: findbig.py -n 10 /tmp
 ```

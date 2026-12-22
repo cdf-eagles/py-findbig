@@ -14,6 +14,7 @@ comma-separated values, or as JSON
 import argparse
 import collections
 import csv
+import dataclasses
 import heapq
 import json
 import os
@@ -41,6 +42,13 @@ YEAR = 365 * DAY
 FUTURE_SLACK = 1
 
 Walk = collections.namedtuple("Walk", "sizes unreadable")
+
+
+@dataclasses.dataclass(frozen=True)
+class Options:
+    """What a walk covers."""
+
+    one_file_system: bool = False
 
 
 def human_size(size):
@@ -174,14 +182,39 @@ def is_directory(entry):
         return False
 
 
-def walk(top):
+def device_of(path):
+    """Return the device path is on; None when it cannot be read."""
+    try:
+        return os.stat(path).st_dev
+    except OSError:
+        return None
+
+
+def on_device(entry, device):
+    """
+    Return True if entry is on device, if device is None, or if the entry
+    cannot be read.
+    """
+    if device is None:
+        return True
+    try:
+        return entry.stat(follow_symlinks=False).st_dev == device
+    except OSError:
+        return True
+
+
+def walk(top, options=None):
     """
     Return a Walk: the size in bytes of top and of every file and directory
     under it, and the directories that could not be read. A directory's size
     is the total of the files below it. Symbolic links count as 0 bytes and
     are not followed, and an entry that vanishes or cannot be read counts as
     0 bytes; a directory that vanishes is not one that could not be read.
+    With options.one_file_system, an entry on another file system than top's
+    is neither walked, counted, nor listed.
     """
+    options = options or Options()
+    device = device_of(top) if options.one_file_system else None
     sizes = {}
     unreadable = []
     subdirectories = {}
@@ -195,6 +228,8 @@ def walk(top):
         try:
             with os.scandir(path) as entries:
                 for entry in entries:
+                    if not on_device(entry, device):
+                        continue
                     if is_directory(entry):
                         found.append(entry.path)
                     else:
@@ -326,14 +361,20 @@ def write_names_as_bytes():
         reconfigure(errors="surrogateescape")
 
 
-def findbig(search_path, rows_to_print, csv_output=False, json_output=False):
+def findbig(
+    search_path,
+    rows_to_print,
+    csv_output=False,
+    json_output=False,
+    options=None,
+):
     """
     Walk search_path and print its largest files and directories, as a table,
     as comma-separated values when csv_output is true, or as JSON when
     json_output is true. Return the number of directories that could not be
     read.
     """
-    found = walk(search_path)
+    found = walk(search_path, options)
     rows = largest(found.sizes, rows_to_print)
     if csv_output:
         write_names_as_bytes()
@@ -401,6 +442,13 @@ def build_parser():
         default=max(1, shutil.get_terminal_size().lines - 5),
         help="The number of lines to display.",
     )
+    parser.add_argument(
+        "-x",
+        "--one-file-system",
+        action="store_true",
+        help="Skip files and directories on file systems other than the "
+        "search path's own.",
+    )
     output = parser.add_mutually_exclusive_group()
     output.add_argument(
         "--csv",
@@ -448,6 +496,7 @@ def main(argv=None):
             args.lines_to_print,
             args.csv_output,
             args.json_output,
+            Options(one_file_system=args.one_file_system),
         )
         sys.stdout.flush()
     except BrokenPipeError:
