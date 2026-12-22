@@ -37,7 +37,7 @@ From v0.7.0 on, the account's package repository, [packages](https://github.com/
   * `sudo pkg update && sudo pkg install findbig`, which takes `python3` from the FreeBSD repository
 * macOS with [Homebrew](https://brew.sh): `brew install cdf-eagles/tap/findbig` installs the command and its manual page from the account's tap ([homebrew-tap](https://github.com/cdf-eagles/homebrew-tap)), with Homebrew's Python, and `brew upgrade findbig` takes each new release; no download is needed.
 
-The packages also install from a downloaded release file, without the repository (v0.7.0's file names): `sudo apt install ./findbig_0.7.0_all.deb`, `sudo dnf install ./findbig-0.7.0-1.noarch.rpm`, after installing the `.apk` key as above `sudo apk add ./findbig_0.7.0_noarch.apk`, or on FreeBSD `sudo pkg install python3` then `sudo pkg add ./findbig-0.7.0.pkg`, since `pkg add` takes dependencies only from the package's own directory. Installed that way, the package manager does not offer new releases. The `.rpm` is signed with the repository's OpenPGP key from v0.7.0 on (`packaging/packages-signing.asc`).
+The packages also install from a downloaded release file, without the repository (v0.7.1's file names): `sudo apt install ./findbig_0.7.1_all.deb`, `sudo dnf install ./findbig-0.7.1-1.noarch.rpm`, after installing the `.apk` key as above `sudo apk add ./findbig_0.7.1_noarch.apk`, or on FreeBSD `sudo pkg install python3` then `sudo pkg add ./findbig-0.7.1.pkg`, since `pkg add` takes dependencies only from the package's own directory. Installed that way, the package manager does not offer new releases. The `.rpm` is signed with the repository's OpenPGP key from v0.7.0 on (`packaging/packages-signing.asc`).
 
 `SHA256SUMS` and the build provenance attestations cover every package, as they do `findbig.py` (below).
 
@@ -91,7 +91,7 @@ options:
                    times) instead of the table. (default: False)
   --json           Write a JSON array of objects (path, size in bytes, and UTC
                    times) instead of the table. (default: False)
-  -V, --version    Show the release version (v0.7.0) and exit.
+  -V, --version    Show the release version (v0.7.1) and exit.
 
 Example: findbig.py -n 10 /tmp
 ```
