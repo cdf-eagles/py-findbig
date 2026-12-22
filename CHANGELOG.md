@@ -17,6 +17,7 @@
   - `--csv` and `--json` give the same fields on every system: `created` and `changed` are both present, where one field was named `created` or `changed` by system, and `created` is empty or `null` where Python reports no birth time, as on Linux. This is a format change: `--csv` has five columns, so `modified` moves from the fourth to the fifth. Closes issue #74; found internally from backlog item 820.
   - With `--json`, a path that is not valid UTF-8 also has `path_encoded`, its bytes percent-encoded, since a tool such as `jq` replaces those bytes when it reads the `path` field. Part of issue #74.
   - A file dated after the year 9999 no longer ends `--csv` and `--json` in a Python traceback that loses the rest of the listing: a time outside the years 1 to 9999 is empty or `null`. Fixes issue #87; found internally from backlog item 841.
+  - `__version__` is 0.9.0 for the v0.9.0 release, which adds the filters, `--disk-usage`, and the same `--csv` and `--json` fields on every system, where `modified` is now the fifth `--csv` column; the README's package file names and help text follow it.
 - 2026-12-21
   - The `Packages` workflow reads the committed `.apk` public key's details into a variable before it checks for 4096 bits, instead of piping them through `head` and `grep -q`, which can close the pipe early and fail the step at random; shellcheck 0.12.0 refuses the old form. Found internally from backlog item 809.
 - 2026-12-17
