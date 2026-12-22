@@ -26,6 +26,8 @@ A directory's size is the total of the files below it; the size the file system 
 Sizes are apparent sizes, the bytes in each file, not the disk blocks
 .Xr du 1
 counts, and a hard-linked file counts once for each of its names.
+A directory that several paths lead to is counted and listed once, at the path nearest to
+.Ar search_path .
 Symbolic links are listed but not followed, and count as 0 bytes; the search path itself may be a symbolic link to a directory.
 A file or directory that vanishes during the walk, or a directory that cannot be read, counts as 0 bytes.
 When a directory could not be read, one line on standard error after the output says how many there were.
