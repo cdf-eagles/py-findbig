@@ -37,7 +37,7 @@ From v0.7.0 on, the account's package repository, [packages](https://github.com/
   * `sudo pkg update && sudo pkg install findbig`, which takes `python3` from the FreeBSD repository
 * macOS with [Homebrew](https://brew.sh): `brew install cdf-eagles/tap/findbig` installs the command and its manual page from the account's tap ([homebrew-tap](https://github.com/cdf-eagles/homebrew-tap)), with Homebrew's Python, and `brew upgrade findbig` takes each new release; no download is needed.
 
-The packages also install from a downloaded release file, without the repository (v0.7.0's file names): `sudo apt install ./findbig_0.7.0_all.deb`, `sudo dnf install ./findbig-0.7.0-1.noarch.rpm`, after installing the `.apk` key as above `sudo apk add ./findbig_0.7.0_noarch.apk`, or on FreeBSD `sudo pkg install python3` then `sudo pkg add ./findbig-0.7.0.pkg`, since `pkg add` takes dependencies only from the package's own directory. Installed that way, the package manager does not offer new releases. The `.rpm` is signed with the repository's OpenPGP key from v0.7.0 on (`packaging/packages-signing.asc`).
+The packages also install from a downloaded release file, without the repository (v0.9.0's file names): `sudo apt install ./findbig_0.9.0_all.deb`, `sudo dnf install ./findbig-0.9.0-1.noarch.rpm`, after installing the `.apk` key as above `sudo apk add ./findbig_0.9.0_noarch.apk`, or on FreeBSD `sudo pkg install python3` then `sudo pkg add ./findbig-0.9.0.pkg`, since `pkg add` takes dependencies only from the package's own directory. Installed that way, the package manager does not offer new releases. The `.rpm` is signed with the repository's OpenPGP key from v0.7.0 on (`packaging/packages-signing.asc`).
 
 `SHA256SUMS` and the build provenance attestations cover every package, as they do `findbig.py` (below).
 
@@ -53,14 +53,25 @@ Or download `findbig.py` and `SHA256SUMS` from a [release](https://github.com/cd
 ## What it reports
 
 * Each row is a file or directory under the search path, largest first, up to the number of lines asked for. Of two entries the same size, a directory is listed before what is in it.
-* A directory's size is the total of the files below it; the size the file system reports for the directory itself is not counted, so an empty directory shows `0B`. A hard-linked file counts once for each of its names.
-* Sizes are apparent sizes (the bytes in each file), shown in bytes, then kilobytes (K), megabytes (M), gigabytes (G), or terabytes (T) of 1024 each. They are not what `du` shows: `du` counts disk blocks by default, and counts each directory's own size and each hard-linked file once.
+* The directories above a large file repeat its bytes, so they fill the first rows. `--files` lists everything but directories, symbolic links included, and `--dirs` lists only directories, each still filling the number of lines asked for; the two cannot be combined.
+* `--min-size SIZE` lists nothing smaller than `SIZE`, a whole number of bytes, alone or followed by `K`, `M`, `G`, or `T` for a unit of 1024 each. A run that lists nothing prints an empty table, header row, or array, and is not an error.
+* `--exclude PATTERN`, which may be given more than once, takes a shell-style pattern such as `.git` or `*.iso`, matched against the whole name of each entry under the search path, with upper and lower case kept apart. A matching file or directory is neither walked, counted in the directories above it, nor listed, and one that cannot be read is not reported. Unlike the pattern of GNU `du --exclude`, it is never matched against a path, so a pattern that holds a slash, such as `.git/` or `src/build`, is a usage error. Quote a pattern so that the shell does not expand it.
+* A directory's size is the total of the files below it; the size the file system reports for the directory itself is not counted, so an empty directory shows `0B`. A hard-linked file counts once for each of its names, unless `--disk-usage` is given.
+* A directory that several paths lead to is counted and listed once, at the path nearest to the search path. A walk of `/` on macOS therefore lists `/Users` and not `/System/Volumes/Data/Users`, and a directory bind-mounted on Linux is not counted again; a single file mounted at a second path is. A FreeBSD `nullfs` mount has a device number of its own, so it is counted again unless `-x` leaves it out.
+* Sizes are apparent sizes (the bytes in each file) unless `--disk-usage` is given, shown in bytes, then kilobytes (K), megabytes (M), gigabytes (G), or terabytes (T) of 1024 each. Apparent sizes are not what `du` shows: `du` counts disk blocks by default, and counts each directory's own size and each hard-linked file once.
+* With `--disk-usage`, which is off by default, a file's size is the disk space its file system reports as allocated to it instead of the bytes in it, so a sparse file, such as a virtual machine's disk image, or a file on a compressed file system shows what it occupies. `--min-size` then compares that size. A hard-linked file is counted and listed once, at the name nearest to the search path, as `du` does for the first name it meets; the sizes of directories and symbolic links themselves are still not counted, so totals are lower than those of `du`.
 * Symbolic links are listed but not followed, and count as 0 bytes. The search path itself may be a symbolic link to a directory.
+* Every file system mounted under the search path is walked. With `-x` (`--one-file-system`), which is off by default, a file or directory on another file system than the search path's own is neither walked, counted, nor listed, as with `du -x`; `findbig -x /` then leaves out `/proc` and network mounts. File systems are told apart by device number; on macOS `/` and `/Users` share one, so `findbig -x /` still includes `/Users`.
 * A file or directory that vanishes during the walk, or a directory that cannot be read, counts as 0 bytes, and an age that cannot be read shows as `-`.
+* When a directory could not be read, the totals above it are too low, so after the output one line on standard error says how many there were, and the exit status is 1 instead of 0. A directory that only vanished during the walk is not reported.
+* A time more than a second in the future shows as `future` in the table.
+* When the program reading the output closes early, as `head` does, the run ends quietly with exit status 1, and an interrupt ends it with exit status 130.
 * The second column is the time since the entry was created, labelled `Created`, on systems that record a birth time, such as macOS and FreeBSD; a file system that records none shows `-`. Elsewhere, such as on Linux, it is the time since the entry's inode last changed, labelled `Changed`.
+* In the table, a path wider than the terminal keeps its start and its last component, with `...` in place of what is cut, so the file or directory it names stays readable. Nothing is cut when the output goes to a file or a pipe.
 * Ages are read from each entry itself, so a symbolic link shows its own ages, not its target's.
-* With `--csv`, which is off by default, the output is comma-separated values (CSV) instead of the table, for a spreadsheet or another tool: a header row, then one row per entry with the full path (never cut to the terminal's width), the size in whole bytes, and the creation (or change) and modification times as Coordinated Universal Time (UTC) timestamps in ISO 8601 form. The third column is named `created` or `changed` by the same rule as the table's second column, and a time that cannot be read or is not recorded is empty. A path holding a comma, a quote, or a line break is quoted.
-* With `--json`, which is off by default and cannot be combined with `--csv`, the output is one JSON array of objects instead of the table, for `jq` or another tool: each object has the same fields as the CSV columns, with the same names (`path`, `size_bytes`, `created` or `changed`, and `modified`). The size is a whole number of bytes, and a time that cannot be read or is not recorded is `null`.
+* In the table, a backslash in a name is doubled, and every character that cannot be printed, such as a line break, an escape character, or a byte that is not valid 8-bit Unicode Transformation Format (UTF-8), is shown as a backslash escape (`\n`, `\x1b`, `\xff`), so a name cannot split a row or change the terminal's display. `--csv` and `--json` are for other tools and keep the name itself.
+* With `--csv`, which is off by default, the output is comma-separated values (CSV) instead of the table, for a spreadsheet or another tool: a header row, then one row per entry with the full path (never cut to the terminal's width), the size in whole bytes, and the creation, change, and modification times as Coordinated Universal Time (UTC) timestamps in ISO 8601 form. The columns are `path`, `size_bytes`, `created`, `changed`, and `modified` on every system; `created` is the birth time and is empty where the file system records none or Python does not report it, as on Linux, `changed` is the time the entry's inode last changed, and a time that cannot be read, or that lies outside the years 1 to 9999, is empty. A path holding a comma, a quote, or a line break is quoted, and a byte of a name that is not valid UTF-8 is written unchanged.
+* With `--json`, which is off by default and cannot be combined with `--csv`, the output is one JSON array of objects instead of the table, for `jq` or another tool: each object has the same fields as the CSV columns, with the same names. The size is a whole number of bytes, and a time that is empty in the CSV is `null`. A name that is not valid UTF-8 cannot be written in JSON as it is, so its object also has `path_encoded`, the path's bytes with every byte outside plain letters, digits, and `/_.-~` percent-encoded; other objects do not have that field.
 
 ## Example Usage
 
@@ -70,23 +81,41 @@ The default number of lines is the terminal's height less 5: a standard 80x24 te
 
 ```
 $ findbig.py -h
-usage: findbig.py [-h] [-n LINES] [--csv | --json] [-V] [search_path]
+usage: findbig.py [-h] [-n LINES] [-x] [--exclude PATTERN] [--min-size SIZE]
+                  [--disk-usage] [--files | --dirs] [--csv | --json] [-V]
+                  [search_path]
 
 This script recursively finds the largest files/directories in the current
 working directory (default) or the specified directory.
 
 positional arguments:
-  search_path      If provided, program will search the provided path instead
-                   of the current working directory. (default: ./)
+  search_path           If provided, program will search the provided path
+                        instead of the current working directory. (default:
+                        ./)
 
 options:
-  -h, --help       show this help message and exit
-  -n, --num LINES  The number of lines to display. (default: 19)
-  --csv            Write comma-separated values (path, size in bytes, and UTC
-                   times) instead of the table. (default: False)
-  --json           Write a JSON array of objects (path, size in bytes, and UTC
-                   times) instead of the table. (default: False)
-  -V, --version    Show the release version (v0.7.0) and exit.
+  -h, --help            show this help message and exit
+  -n, --num LINES       The number of lines to display. (default: 19)
+  -x, --one-file-system
+                        Skip files and directories on file systems other than
+                        the search path's own. (default: False)
+  --exclude PATTERN     Neither walk, count, nor list an entry whose name
+                        matches this shell-style pattern; may be given more
+                        than once.
+  --min-size SIZE       List nothing smaller than this many bytes; K, M, G, or
+                        T after the number means a unit of 1024 each.
+                        (default: 0)
+  --disk-usage          Size each file by the disk space allocated to it, and
+                        count and list a hard-linked file once. (default:
+                        False)
+  --files               List only files, and anything else that is not a
+                        directory. (default: False)
+  --dirs                List only directories. (default: False)
+  --csv                 Write comma-separated values (path, size in bytes, and
+                        UTC times) instead of the table. (default: False)
+  --json                Write a JSON array of objects (path, size in bytes,
+                        and UTC times) instead of the table. (default: False)
+  -V, --version         Show the release version (v0.9.0) and exit.
 
 Example: findbig.py -n 10 /tmp
 ```
@@ -142,28 +171,43 @@ $ findbig.py -n 4 ./a
 ./a/1/z          | 0.09 (sec)   | 0.09 (sec)   |      32.0M
 ```
 
+### List only files, with a minimum size and a name left out
+
+This example ran on Linux, where the second column is `Changed`, in the tree above. It leaves out the directory `./a/1/z` with the 32 megabytes in it.
+
+```
+$ findbig.py --files --min-size 10M --exclude z
+ Directory/File  |   Changed    |   Modified   |    Size
+-----------------|--------------|--------------|-----------
+./a/1/file1      | 0.04 (sec)   | 0.04 (sec)   |      52.0M
+./b/2/file2      | 0.04 (sec)   | 0.04 (sec)   |      43.0M
+./a/filea        | 0.04 (sec)   | 0.04 (sec)   |      10.0M
+./c/filec        | 0.03 (sec)   | 0.03 (sec)   |      10.0M
+./b/fileb        | 0.03 (sec)   | 0.03 (sec)   |      10.0M
+```
+
 ### CSV output
 
-This example ran on Linux, where the third column is `changed`, in a tree like the one above with a file whose name holds a comma.
+This example ran on Linux, where `created` is empty, in a tree like the one above with a file whose name holds a comma.
 
 ```
 $ findbig.py --csv
-path,size_bytes,changed,modified
-./,120586240,2026-11-14T22:23:38+00:00,2026-11-14T22:23:38+00:00
-./a,65011712,2026-11-14T22:23:38+00:00,2026-11-14T22:23:38+00:00
-./a/1,54525952,2026-11-14T22:23:38+00:00,2026-11-14T22:23:38+00:00
-./a/1/file1,54525952,2026-11-14T22:23:38+00:00,2026-11-14T22:23:38+00:00
-./b,45088768,2026-11-14T22:23:38+00:00,2026-11-14T22:23:38+00:00
-./b/2,45088768,2026-11-14T22:23:38+00:00,2026-11-14T22:23:38+00:00
-./b/2/file2,45088768,2026-11-14T22:23:38+00:00,2026-11-14T22:23:38+00:00
-./a/filea,10485760,2026-11-14T22:23:38+00:00,2026-11-14T22:23:38+00:00
-./c,10485760,2026-11-14T22:23:38+00:00,2026-11-14T22:23:38+00:00
-"./c/file, with a comma",10485760,2026-11-14T22:23:38+00:00,2026-11-14T22:23:38+00:00
+path,size_bytes,created,changed,modified
+./,120586240,,2026-12-22T21:13:44+00:00,2026-12-22T21:13:44+00:00
+./a,65011712,,2026-12-22T21:13:44+00:00,2026-12-22T21:13:44+00:00
+./a/1,54525952,,2026-12-22T21:13:44+00:00,2026-12-22T21:13:44+00:00
+./a/1/file1,54525952,,2026-12-22T21:13:44+00:00,2026-12-22T21:13:44+00:00
+./b,45088768,,2026-12-22T21:13:44+00:00,2026-12-22T21:13:44+00:00
+./b/2,45088768,,2026-12-22T21:13:44+00:00,2026-12-22T21:13:44+00:00
+./b/2/file2,45088768,,2026-12-22T21:13:44+00:00,2026-12-22T21:13:44+00:00
+./a/filea,10485760,,2026-12-22T21:13:44+00:00,2026-12-22T21:13:44+00:00
+./c,10485760,,2026-12-22T21:13:44+00:00,2026-12-22T21:13:44+00:00
+"./c/file, with a comma",10485760,,2026-12-22T21:13:44+00:00,2026-12-22T21:13:44+00:00
 ```
 
 ### JSON output
 
-This example ran on Linux, where the creation field is `changed`, in the tree above.
+This example ran on Linux, where `created` is `null`, in the tree of the default example.
 
 ```
 $ findbig.py --json -n 3
@@ -171,20 +215,23 @@ $ findbig.py --json -n 3
   {
     "path": "./",
     "size_bytes": 167772160,
-    "changed": "2026-11-15T00:53:52+00:00",
-    "modified": "2026-11-15T00:53:52+00:00"
+    "created": null,
+    "changed": "2026-12-22T21:13:44+00:00",
+    "modified": "2026-12-22T21:13:44+00:00"
   },
   {
     "path": "./a",
     "size_bytes": 98566144,
-    "changed": "2026-11-15T00:53:52+00:00",
-    "modified": "2026-11-15T00:53:52+00:00"
+    "created": null,
+    "changed": "2026-12-22T21:13:44+00:00",
+    "modified": "2026-12-22T21:13:44+00:00"
   },
   {
     "path": "./a/1",
     "size_bytes": 88080384,
-    "changed": "2026-11-15T00:53:52+00:00",
-    "modified": "2026-11-15T00:53:52+00:00"
+    "created": null,
+    "changed": "2026-12-22T21:13:44+00:00",
+    "modified": "2026-12-22T21:13:44+00:00"
   }
 ]
 ```
