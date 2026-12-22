@@ -265,6 +265,22 @@ The `CI` workflow (`.github/workflows/ci.yaml`) runs on every pull request to `m
 
 The tests need only the Python standard library (and `git` for the release script tests): `python3 -m unittest discover -s tests -t .` runs them locally.
 
+### Tool versions
+
+Every pinned tool version, and what updates it:
+
+* Python tools: `ci/requirements.txt`, exact `==` pins. Dependabot updates them.
+* Pre-commit hooks: the `rev:` of each hook in `.pre-commit-config.yaml`. Dependabot updates them, and so does `pre-commit autoupdate`.
+* GitHub Actions: the commit that a `uses:` line in `.github/workflows/` pins. Dependabot updates them.
+* Package test images: the `FROM` line of each `packaging/test/*/Dockerfile`. Dependabot updates them.
+* gitleaks: `GITLEAKS_VERSION` and `GITLEAKS_SHA256` in `.github/workflows/ci.yaml`. The Tool drift job watches it.
+* Snyk CLI: `SNYK_VERSION` and `SNYK_SHA256` in `.github/workflows/ci.yaml`. The Tool drift job watches it.
+* nFPM: `NFPM_VERSION` and `NFPM_SHA256` in `.github/workflows/packages.yaml`, from the release's `checksums.txt`. The Tool drift job watches it.
+* Python on the CI runners: `PYTHON_VERSION` in `ci.yaml`, `packages.yaml`, and `release.yaml` in `.github/workflows/`, the same in all three. The Tool drift job watches it, its end of life included.
+* The FreeBSD release the package is built and tested on: `FREEBSD_RELEASE` in `.github/workflows/packages.yaml`. It is raised by hand.
+
+Dependabot opens its pull requests weekly. The weekly Tool drift job opens an issue, and the pin is then raised by hand.
+
 ## Releases
 
 Work is squash merged into `main` through pull requests from `fix/`, `feat/`, `major/`, `build/`, or `ignore/` branches. A release is cut from `main`:
@@ -272,13 +288,11 @@ Work is squash merged into `main` through pull requests from `fix/`, `feat/`, `m
 1. `scripts/next-version.sh` proposes the next version from the branch prefixes of the pull requests merged since the last release tag (it looks them up with the GitHub CLI, `gh`): `major/` bumps the major version, `feat/` the minor, and `fix/` the patch.
 2. `__version__` in `findbig.py` must name that version, since `--version` and `--help` show it; a `build/` pull request raises it when it does not.
 3. A signed release candidate tag `vX.Y.Z-rc.N` on that `main` commit runs the `Release` workflow (`.github/workflows/release.yaml`). It checks that the tag is annotated, verified-signed, on `main`, and matches `__version__`, runs the unit tests, builds and tests the packages through the `Packages` workflow with the `.apk` signed by the `APK_SIGNING_KEY` secret (which must match `packaging/alpine/py-findbig.rsa.pub`) and the `.rpm` by the `PACKAGES_SIGNING_KEY` secret (which must match `packaging/packages-signing.asc`), and publishes a pre-release holding `findbig.py`, the packages, the `.apk` public key, `SHA256SUMS`, and build provenance attestations.
-4. After the release candidate is proven, the same commit is tagged `vX.Y.Z`. The workflow publishes the release candidate's own files as the release, after checking them against their checksums and attestations.
+4. After the pre-release's `findbig.py` and packages are checked, the same commit is tagged `vX.Y.Z`. The workflow publishes the release candidate's own files as the release, after checking them against their checksums and attestations.
 5. The workflow's `homebrew` job then opens a pull request on [homebrew-tap](https://github.com/cdf-eagles/homebrew-tap) that points `Formula/findbig.rb` at the release's source archive (`scripts/update-homebrew-formula.sh pr`). It signs in as a GitHub App installed only on the tap, whose client ID is the `HOMEBREW_TAP_APP_CLIENT_ID` repository variable and whose private key is the `HOMEBREW_TAP_APP_PRIVATE_KEY` secret, with a token limited to the tap's contents and pull requests. The tap's CI audits, installs, and tests the new formula, and the pull request is merged by hand once it passes.
-6. The workflow's `package-repository` job opens a pull request on [packages](https://github.com/cdf-eagles/packages) that adds the release's `.deb`, `.rpm`, and `.apk`, with their SHA-256 checksums and the release candidate tag their attestations name, to `sources/py-findbig.txt` (`scripts/update-package-repository.sh pr`). It signs in as a GitHub App installed only on that repository, whose client ID is the `PACKAGES_APP_CLIENT_ID` repository variable and whose private key is the `PACKAGES_APP_PRIVATE_KEY` secret. Once merged, the repository's deploy checks the files against their checksums and attestations and publishes them.
+6. The workflow's `package-repository` job opens a pull request on [packages](https://github.com/cdf-eagles/packages) that adds the release's `.deb`, `.rpm`, `.apk`, and FreeBSD `.pkg`, with their SHA-256 checksums and the release candidate tag their attestations name, to `sources/py-findbig.txt` (`scripts/update-package-repository.sh pr`). It signs in as a GitHub App installed only on that repository, whose client ID is the `PACKAGES_APP_CLIENT_ID` repository variable and whose private key is the `PACKAGES_APP_PRIVATE_KEY` secret. The pull request is merged by hand once that repository's CI passes, and its deploy then checks the files against their checksums and attestations and publishes them.
 
 `build/`, `dependabot/`, and `ignore/` pull requests do not bump the version and ship with the next release.
-
-Tool versions live in one place each: Python tools in `ci/requirements.txt`, pre-commit hooks in `.pre-commit-config.yaml`, the test containers' images in `packaging/test/*/Dockerfile`, the gitleaks and Snyk CLI releases in the CI workflow's `env:` block and the nFPM release in the Packages workflow's, each with its SHA-256 checksum, and the FreeBSD release in the Packages workflow's `FREEBSD_RELEASE`. Dependabot updates the first three; the weekly Tool drift job opens an issue when gitleaks, the Snyk CLI, or nFPM has a newer release, and the FreeBSD release is raised by hand.
 
 ## Licenses
 
