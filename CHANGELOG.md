@@ -13,6 +13,7 @@
   - `__version__` is 0.8.0 for the v0.8.0 release, which adds `-x` and counts a directory once; the README's package file names and help text follow it.
   - `--files` lists only what is not a directory and `--dirs` only directories, each still filling the number of lines asked for, since the directories above a large file repeat its bytes and crowd the first rows. Closes issue #72; found internally from backlog item 818.
   - `--min-size SIZE` lists nothing smaller than a size given in bytes or with a K, M, G, or T suffix of 1024 each, and `--exclude PATTERN`, which may be repeated, neither walks, counts, nor lists an entry whose name matches a shell-style pattern; no name holds a slash, so a pattern that does is a usage error. Closes issue #73; found internally from backlog item 819.
+  - `--disk-usage`, off by default, sizes each file by the disk space allocated to it instead of the bytes in it, so a sparse disk image or a file on a compressed file system shows what it occupies, and counts and lists a hard-linked file once. Closes issue #71; found internally from backlog item 817.
 - 2026-12-21
   - The `Packages` workflow reads the committed `.apk` public key's details into a variable before it checks for 4096 bits, instead of piping them through `head` and `grep -q`, which can close the pipe early and fail the step at random; shellcheck 0.12.0 refuses the old form. Found internally from backlog item 809.
 - 2026-12-17
