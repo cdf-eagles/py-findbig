@@ -510,7 +510,7 @@ def size_in_bytes(text):
     Return text as a number of bytes: a whole number, alone or followed by
     K, M, G, or T for a unit of 1024 each.
     """
-    match = re.fullmatch(r"([0-9]+)([KMGT]?)", text.upper())
+    match = re.fullmatch(r"(\d+)([KMGT]?)", text.upper(), re.ASCII)
     if not match:
         raise argparse.ArgumentTypeError(
             f"{text} is not a size: a whole number, alone or followed by "
