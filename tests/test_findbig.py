@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -416,6 +417,67 @@ class TestFileNames(unittest.TestCase):
             findbig.findbig("top", 5, csv_output=True)
         out.flush()
         self.assertIn(b"\nbad-\xff\xfe-name,1,", raw.getvalue())
+
+
+class TestEarlyEnd(unittest.TestCase):
+    """A reader that closes early, and an interrupt."""
+
+    def test_closed_pipe_exits_quietly(self):
+        """A broken pipe ends the run with status 1 and no message."""
+        with mock.patch.object(
+            findbig, "findbig", side_effect=BrokenPipeError
+        ), mock.patch.object(findbig, "discard_output") as discard:
+            code, out, err = run_main(["."])
+        self.assertEqual((code, out, err), (1, "", ""))
+        discard.assert_called_once_with()
+
+    def test_interrupt_exits_130(self):
+        """An interrupt ends the run with status 130 and no message."""
+        with mock.patch.object(
+            findbig, "findbig", side_effect=KeyboardInterrupt
+        ), mock.patch.object(findbig, "discard_output") as discard:
+            code, out, err = run_main(["."])
+        self.assertEqual((code, out, err), (130, "", ""))
+        discard.assert_called_once_with()
+
+    def test_interrupt_after_the_reader_closed_exits_130(self):
+        """Rows still buffered at an interrupt cause no message at exit."""
+        script = (
+            "import findbig\n"
+            "def stop(*_args):\n"
+            "    print('row')\n"
+            "    raise KeyboardInterrupt\n"
+            "findbig.findbig = stop\n"
+            "findbig.main([])\n"
+        )
+        folder = os.path.dirname(os.path.abspath(findbig.__file__))
+        reader, writer = os.pipe()
+        os.close(reader)
+        self.addCleanup(os.close, writer)
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            stdout=writer,
+            stderr=subprocess.PIPE,
+            env=dict(os.environ, PYTHONPATH=folder),
+            check=False,
+        )
+        self.assertEqual((result.returncode, result.stderr), (130, b""))
+
+    def test_reader_that_closes_early_sees_no_traceback(self):
+        """The script itself, piped to a reader that reads one line."""
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        for number in range(3000):
+            write_file(os.path.join(tmp, f"file-{number:04d}"), 0)
+        command = [sys.executable, findbig.__file__, "-n", "100000", tmp]
+        with subprocess.Popen(
+            command, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+        ) as process:
+            process.stdout.readline()
+            process.stdout.close()
+            errors = process.stderr.read()
+            code = process.wait()
+        self.assertEqual((code, errors), (1, b""))
 
 
 class TestLongPaths(unittest.TestCase):

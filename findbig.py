@@ -431,15 +431,31 @@ def parse_args(argv=None):
     return build_parser().parse_args(argv)
 
 
+def discard_output():
+    """
+    Point standard output at the null device, so that Python's flush of it
+    at exit cannot fail.
+    """
+    os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+
+
 def main(argv=None):
     """main function execution"""
     args = parse_args(argv)
-    unreadable = findbig(
-        args.search_path,
-        args.lines_to_print,
-        args.csv_output,
-        args.json_output,
-    )
+    try:
+        unreadable = findbig(
+            args.search_path,
+            args.lines_to_print,
+            args.csv_output,
+            args.json_output,
+        )
+        sys.stdout.flush()
+    except BrokenPipeError:
+        discard_output()
+        sys.exit(1)
+    except KeyboardInterrupt:
+        discard_output()
+        sys.exit(130)
     if unreadable:
         report_unreadable(unreadable)
         sys.exit(1)
