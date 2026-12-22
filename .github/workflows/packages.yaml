@@ -78,7 +78,8 @@ jobs:
           umask 077
           mkdir -p build
           committed=packaging/alpine/py-findbig.rsa.pub
-          openssl pkey -pubin -in "${committed}" -noout -text | head -n 1 | grep -qx 'Public-Key: (4096 bit)'
+          details=$(openssl pkey -pubin -in "${committed}" -noout -text)
+          grep -qx 'Public-Key: (4096 bit)' <<< "${details%%$'\n'*}"
           if [ "${SIGNED}" = true ]; then
             if [ -z "${APK_SIGNING_KEY}" ]; then
               echo "::error::APK_SIGNING_KEY is not set"; exit 1

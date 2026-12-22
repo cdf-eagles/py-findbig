@@ -1,4 +1,4 @@
-.Dd November 14, 2026
+.Dd December 22, 2026
 .Dt FINDBIG 1
 .Os
 .Sh NAME
@@ -6,7 +6,12 @@
 .Nd list the largest files and directories under a directory
 .Sh SYNOPSIS
 .Nm
+.Op Fl x
 .Op Fl n Ar lines
+.Op Fl -exclude Ar pattern
+.Op Fl -min-size Ar size
+.Op Fl -disk-usage
+.Op Fl -files | Fl -dirs
 .Op Fl -csv | Fl -json
 .Op Ar search_path
 .Nm
@@ -24,9 +29,14 @@ Of two entries the same size, a directory is listed before what is in it.
 A directory's size is the total of the files below it; the size the file system reports for the directory itself is not counted, so an empty directory has a size of 0.
 Sizes are apparent sizes, the bytes in each file, not the disk blocks
 .Xr du 1
-counts, and a hard-linked file counts once for each of its names.
+counts, and a hard-linked file counts once for each of its names; see
+.Fl -disk-usage
+for the other view.
+A directory that several paths lead to is counted and listed once, at the path nearest to
+.Ar search_path .
 Symbolic links are listed but not followed, and count as 0 bytes; the search path itself may be a symbolic link to a directory.
 A file or directory that vanishes during the walk, or a directory that cannot be read, counts as 0 bytes.
+When a directory could not be read, one line on standard error after the output says how many there were.
 .Pp
 The options are as follows:
 .Bl -tag -width "-n, --num lines"
@@ -35,6 +45,33 @@ List at most
 .Ar lines
 entries, a whole number greater than 0.
 The default is the terminal's height less 5.
+.It Fl x , Fl -one-file-system
+Neither walk, count, nor list a file or directory on another file system than the search path's own.
+.It Fl -exclude Ar pattern
+Neither walk, count, nor list an entry whose name matches the shell-style
+.Ar pattern ,
+with upper and lower case kept apart.
+The pattern is matched against each name below
+.Ar search_path ,
+not against a path, so one that holds a slash is a usage error.
+The option may be given more than once.
+.It Fl -min-size Ar size
+List nothing smaller than
+.Ar size ,
+a whole number of bytes, alone or followed by K, M, G, or T for a unit of 1024 each.
+.It Fl -disk-usage
+Size each file by the disk space its file system reports as allocated to it, instead of the bytes in it, so a sparse file or a file on a compressed file system shows what it occupies.
+A hard-linked file is counted and listed once, at the name nearest to
+.Ar search_path ,
+and
+.Fl -min-size
+compares the allocated size.
+.It Fl -files
+List only files, and anything else that is not a directory, such as a symbolic link.
+It cannot be combined with
+.Fl -dirs .
+.It Fl -dirs
+List only directories.
 .It Fl -csv
 Write comma-separated values (CSV) instead of the table.
 .It Fl -json
@@ -47,7 +84,7 @@ Print the usage and exit.
 Print the release version and exit.
 .El
 .Sh OUTPUT
-By default the output is a table sized to the terminal, with the path cut to fit, the time since the entry was created, the time since it was modified, and the size in bytes, kilobytes (K), megabytes (M), gigabytes (G), or terabytes (T) of 1024 each.
+By default the output is a table sized to the terminal, with the path, the time since the entry was created, the time since it was modified, and the size in bytes, kilobytes (K), megabytes (M), gigabytes (G), or terabytes (T) of 1024 each.
 The creation column, labelled
 .Ql Created ,
 is read from the birth time on systems that record one, such as
@@ -57,33 +94,51 @@ and macOS; elsewhere, such as on Linux, it is labelled
 and is read from the inode change time.
 Ages are read from each entry itself, and an age that cannot be read shows as
 .Ql - .
+A time more than a second in the future shows as
+.Ql future .
+A path wider than the terminal keeps its start and its last component, with
+.Ql ...
+in place of what is cut; nothing is cut when the output is not a terminal.
+In the path, a backslash is doubled, and every character that cannot be printed, such as a line break, an escape character, or a byte that is not valid 8-bit Unicode Transformation Format (UTF-8), is written as a backslash escape, so a name cannot change the terminal's display.
 .Pp
 With
 .Fl -csv ,
-the output is a header row, then one row per entry with the full path, the size in whole bytes, and the creation (or change) and modification times as Coordinated Universal Time (UTC) timestamps in ISO 8601 form.
+the output is a header row, then one row per entry with the full path, the size in whole bytes, and the creation, change, and modification times as Coordinated Universal Time (UTC) timestamps in ISO 8601 form.
 The columns are named
 .Ql path ,
 .Ql size_bytes ,
-.Ql created
-or
+.Ql created ,
 .Ql changed ,
 and
 .Ql modified ;
-a time that cannot be read or is not recorded is empty.
+a time that cannot be read, is not recorded, or lies outside the years 1 to 9999 is empty, as
+.Ql created
+is where Python reports no birth time, as on Linux.
+A byte of a path that is not valid UTF-8 is written unchanged.
 .Pp
 With
 .Fl -json ,
 the output is one array of objects with the same fields and names as the CSV columns.
-The size is a whole number of bytes, and a time that cannot be read or is not recorded is
+The size is a whole number of bytes, and a time that is empty in the CSV is
 .Ql null .
+A path that is not valid UTF-8 also has its bytes, percent-encoded, in the field
+.Ql path_encoded .
 .Sh EXIT STATUS
 .Ex -std
+A run that could not read a directory lists the rest and exits with status 1.
+A run whose reader closed the output early also exits with status 1, and an interrupted run with status 130.
 A usage error, such as a search path that is not a directory, exits with status 2.
 .Sh EXAMPLES
 List the ten largest entries under
 .Pa /tmp :
 .Pp
 .Dl $ findbig -n 10 /tmp
+.Pp
+List files of 100 megabytes or more, leaving out every
+.Pa .git
+directory and disk image:
+.Pp
+.Dl $ findbig --files --min-size 100M --exclude .git --exclude '*.iso'
 .Pp
 List every entry over 40,000,000 bytes with
 .Xr jq 1 :
