@@ -15,9 +15,11 @@ import argparse
 import collections
 import csv
 import dataclasses
+import fnmatch
 import heapq
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -41,14 +43,18 @@ YEAR = 365 * DAY
 # A time less than this many seconds ahead is shown as an age of 0
 FUTURE_SLACK = 1
 
-Walk = collections.namedtuple("Walk", "sizes unreadable")
+Walk = collections.namedtuple("Walk", "sizes unreadable directories")
 
 
 @dataclasses.dataclass(frozen=True)
 class Options:
-    """What a walk covers."""
+    """What a walk covers and which of its entries are listed."""
 
     one_file_system: bool = False
+    exclude: tuple = ()
+    min_size: int = 0
+    files_only: bool = False
+    dirs_only: bool = False
 
 
 def human_size(size):
@@ -128,7 +134,7 @@ def name_width(names):
     Return the width of the table's name column: the longest name, limited
     to the terminal's width only when standard output is a terminal.
     """
-    longest = max(NAME_MIN_WIDTH, max(len(name) for name in names))
+    longest = max([NAME_MIN_WIDTH] + [len(name) for name in names])
     if not sys.stdout.isatty():
         return longest
     columns = shutil.get_terminal_size().columns
@@ -180,6 +186,11 @@ def is_directory(entry):
         return entry.is_dir(follow_symlinks=False)
     except OSError:
         return False
+
+
+def excluded(name, patterns):
+    """Return True if name matches one of the shell-style patterns."""
+    return any(fnmatch.fnmatchcase(name, pattern) for pattern in patterns)
 
 
 def device_of(path):
@@ -235,14 +246,15 @@ def first_sight(entry, seen):
     return True
 
 
-def covered(path, device, seen):
+def covered(path, device, seen, patterns=()):
     """
     Yield each entry of the directory path that a walk covers, with whether
-    it is a directory: every entry on device but a directory in seen.
+    it is a directory: every entry on device but a directory in seen and an
+    entry whose name matches one of patterns.
     """
     with os.scandir(path) as entries:
         for entry in entries:
-            if not on_device(entry, device):
+            if excluded(entry.name, patterns) or not on_device(entry, device):
                 continue
             directory = is_directory(entry)
             if not directory or first_sight(entry, seen):
@@ -258,7 +270,8 @@ def walk(top, options=None):
     0 bytes; a directory that vanishes is not one that could not be read.
     A directory that several paths lead to is walked, counted, and listed
     once, at the path nearest to top. With options.one_file_system, an entry
-    on another file system than top's is neither walked, counted, nor listed.
+    on another file system than top's is neither walked, counted, nor listed,
+    and neither is an entry whose name matches one of options.exclude.
     """
     options = options or Options()
     device = device_of(top) if options.one_file_system else None
@@ -275,7 +288,9 @@ def walk(top, options=None):
         found = []
         total = 0
         try:
-            for entry, directory in covered(path, device, seen):
+            for entry, directory in covered(
+                path, device, seen, options.exclude
+            ):
                 if directory:
                     found.append(entry.path)
                 else:
@@ -294,12 +309,30 @@ def walk(top, options=None):
     # totals every subdirectory before its parent.
     for path in reversed(list(subdirectories)):
         sizes[path] += sum(sizes[sub] for sub in subdirectories[path])
-    return Walk(sizes, unreadable)
+    return Walk(sizes, unreadable, frozenset(subdirectories))
 
 
 def walk_sizes(top):
     """Return only the sizes of walk(top)."""
     return walk(top).sizes
+
+
+def listed(found, options):
+    """
+    Return the sizes of the entries of a Walk that options list: at least
+    options.min_size bytes, and only directories, or only entries that are
+    not, when options ask for one of them.
+    """
+    sizes = {}
+    for path, size in found.sizes.items():
+        directory = path in found.directories
+        if directory and options.files_only:
+            continue
+        if not directory and options.dirs_only:
+            continue
+        if size >= options.min_size:
+            sizes[path] = size
+    return sizes
 
 
 def largest(sizes, count):
@@ -420,8 +453,9 @@ def findbig(
     json_output is true. Return the number of directories that could not be
     read.
     """
+    options = options or Options()
     found = walk(search_path, options)
-    rows = largest(found.sizes, rows_to_print)
+    rows = largest(listed(found, options), rows_to_print)
     if csv_output:
         write_names_as_bytes()
         write_csv(rows)
@@ -462,6 +496,31 @@ def positive_int(text):
     return value
 
 
+def name_pattern(text):
+    """Return text as a pattern if it holds no slash, as no name does"""
+    if os.sep in text:
+        raise argparse.ArgumentTypeError(
+            f"{text} holds a slash: a pattern matches one name, not a path"
+        )
+    return text
+
+
+def size_in_bytes(text):
+    """
+    Return text as a number of bytes: a whole number, alone or followed by
+    K, M, G, or T for a unit of 1024 each.
+    """
+    match = re.fullmatch(r"(\d+)([KMGT]?)", text.upper(), re.ASCII)
+    if not match:
+        raise argparse.ArgumentTypeError(
+            f"{text} is not a size: a whole number, alone or followed by "
+            "K, M, G, or T"
+        )
+    number, unit = match.groups()
+    power = SIZE_UNITS.index(unit) + 1 if unit else 0
+    return int(number) * 1024**power
+
+
 def build_parser():
     """Return the command line parser"""
     parser = argparse.ArgumentParser(
@@ -494,6 +553,36 @@ def build_parser():
         action="store_true",
         help="Skip files and directories on file systems other than the "
         "search path's own.",
+    )
+    parser.add_argument(
+        "--exclude",
+        metavar="PATTERN",
+        type=name_pattern,
+        action="append",
+        default=argparse.SUPPRESS,
+        help="Neither walk, count, nor list an entry whose name matches "
+        "this shell-style pattern; may be given more than once.",
+    )
+    parser.add_argument(
+        "--min-size",
+        metavar="SIZE",
+        type=size_in_bytes,
+        default=0,
+        help="List nothing smaller than this many bytes; K, M, G, or T "
+        "after the number means a unit of 1024 each.",
+    )
+    kind = parser.add_mutually_exclusive_group()
+    kind.add_argument(
+        "--files",
+        dest="files_only",
+        action="store_true",
+        help="List only files, and anything else that is not a directory.",
+    )
+    kind.add_argument(
+        "--dirs",
+        dest="dirs_only",
+        action="store_true",
+        help="List only directories.",
     )
     output = parser.add_mutually_exclusive_group()
     output.add_argument(
@@ -542,7 +631,13 @@ def main(argv=None):
             args.lines_to_print,
             args.csv_output,
             args.json_output,
-            Options(one_file_system=args.one_file_system),
+            Options(
+                one_file_system=args.one_file_system,
+                exclude=tuple(getattr(args, "exclude", ())),
+                min_size=args.min_size,
+                files_only=args.files_only,
+                dirs_only=args.dirs_only,
+            ),
         )
         sys.stdout.flush()
     except BrokenPipeError:

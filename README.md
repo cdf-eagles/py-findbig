@@ -53,6 +53,9 @@ Or download `findbig.py` and `SHA256SUMS` from a [release](https://github.com/cd
 ## What it reports
 
 * Each row is a file or directory under the search path, largest first, up to the number of lines asked for. Of two entries the same size, a directory is listed before what is in it.
+* The directories above a large file repeat its bytes, so they fill the first rows. `--files` lists everything but directories, symbolic links included, and `--dirs` lists only directories, each still filling the number of lines asked for; the two cannot be combined.
+* `--min-size SIZE` lists nothing smaller than `SIZE`, a whole number of bytes, alone or followed by `K`, `M`, `G`, or `T` for a unit of 1024 each. A run that lists nothing prints an empty table, header row, or array, and is not an error.
+* `--exclude PATTERN`, which may be given more than once, takes a shell-style pattern such as `.git` or `*.iso`, matched against the whole name of each entry under the search path, with upper and lower case kept apart. A matching file or directory is neither walked, counted in the directories above it, nor listed, and one that cannot be read is not reported. Unlike the pattern of GNU `du --exclude`, it is never matched against a path, so a pattern that holds a slash, such as `.git/` or `src/build`, is a usage error. Quote a pattern so that the shell does not expand it.
 * A directory's size is the total of the files below it; the size the file system reports for the directory itself is not counted, so an empty directory shows `0B`. A hard-linked file counts once for each of its names.
 * A directory that several paths lead to is counted and listed once, at the path nearest to the search path. A walk of `/` on macOS therefore lists `/Users` and not `/System/Volumes/Data/Users`, and a Linux bind mount is not counted again. A FreeBSD `nullfs` mount has a device number of its own, so it is counted again unless `-x` leaves it out.
 * Sizes are apparent sizes (the bytes in each file), shown in bytes, then kilobytes (K), megabytes (M), gigabytes (G), or terabytes (T) of 1024 each. They are not what `du` shows: `du` counts disk blocks by default, and counts each directory's own size and each hard-linked file once.
@@ -77,7 +80,9 @@ The default number of lines is the terminal's height less 5: a standard 80x24 te
 
 ```
 $ findbig.py -h
-usage: findbig.py [-h] [-n LINES] [-x] [--csv | --json] [-V] [search_path]
+usage: findbig.py [-h] [-n LINES] [-x] [--exclude PATTERN] [--min-size SIZE]
+                  [--files | --dirs] [--csv | --json] [-V]
+                  [search_path]
 
 This script recursively finds the largest files/directories in the current
 working directory (default) or the specified directory.
@@ -93,6 +98,15 @@ options:
   -x, --one-file-system
                         Skip files and directories on file systems other than
                         the search path's own. (default: False)
+  --exclude PATTERN     Neither walk, count, nor list an entry whose name
+                        matches this shell-style pattern; may be given more
+                        than once.
+  --min-size SIZE       List nothing smaller than this many bytes; K, M, G, or
+                        T after the number means a unit of 1024 each.
+                        (default: 0)
+  --files               List only files, and anything else that is not a
+                        directory. (default: False)
+  --dirs                List only directories. (default: False)
   --csv                 Write comma-separated values (path, size in bytes, and
                         UTC times) instead of the table. (default: False)
   --json                Write a JSON array of objects (path, size in bytes,
@@ -151,6 +165,21 @@ $ findbig.py -n 4 ./a
 ./a/1            | 0.09 (sec)   | 0.09 (sec)   |      84.0M
 ./a/1/file1      | 0.09 (sec)   | 0.09 (sec)   |      52.0M
 ./a/1/z          | 0.09 (sec)   | 0.09 (sec)   |      32.0M
+```
+
+### List only files, with a minimum size and a name left out
+
+This example ran on Linux, where the second column is `Changed`, in the tree above. It leaves out the directory `./a/1/z` with the 32 megabytes in it.
+
+```
+$ findbig.py --files --min-size 10M --exclude z
+ Directory/File  |   Changed    |   Modified   |    Size
+-----------------|--------------|--------------|-----------
+./a/1/file1      | 0.04 (sec)   | 0.04 (sec)   |      52.0M
+./b/2/file2      | 0.04 (sec)   | 0.04 (sec)   |      43.0M
+./a/filea        | 0.04 (sec)   | 0.04 (sec)   |      10.0M
+./c/filec        | 0.03 (sec)   | 0.03 (sec)   |      10.0M
+./b/fileb        | 0.03 (sec)   | 0.03 (sec)   |      10.0M
 ```
 
 ### CSV output

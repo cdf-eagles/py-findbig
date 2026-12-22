@@ -412,7 +412,9 @@ class TestFileNames(unittest.TestCase):
         with mock.patch.object(
             findbig,
             "walk",
-            return_value=findbig.Walk({"bad-\udcff\udcfe-name": 1}, []),
+            return_value=findbig.Walk(
+                {"bad-\udcff\udcfe-name": 1}, [], frozenset()
+            ),
         ), contextlib.redirect_stdout(out):
             findbig.findbig("top", 5, csv_output=True)
         out.flush()
@@ -452,8 +454,8 @@ class TestOneFileSystem(unittest.TestCase):
     def test_other_file_system_is_left_out(self):
         """A directory on another device is not walked, counted or listed."""
 
-        def on_device(entry, _device):
-            return entry.path != self.other
+        def on_device(entry, device):
+            return device is None or entry.path != self.other
 
         with mock.patch.object(findbig, "on_device", on_device):
             code, out, err = run_main(["-x", self.tmp])
@@ -465,8 +467,8 @@ class TestOneFileSystem(unittest.TestCase):
         """A single file on another device is not counted or listed."""
         mounted = os.path.join(self.tmp, "near.bin")
 
-        def on_device(entry, _device):
-            return entry.path != mounted
+        def on_device(entry, device):
+            return device is None or entry.path != mounted
 
         with mock.patch.object(findbig, "on_device", on_device):
             code, out, err = run_main(["-x", self.tmp])
@@ -501,7 +503,7 @@ class TestTwoPathsToOneDirectory(unittest.TestCase):
         write_file(path, 1024)
         return os.path.dirname(path)
 
-    def sizes_with_same_directory(self, first, second):
+    def sizes_with_same_directory(self, first, second, options=None):
         """Walk the tree as if first and second were one directory."""
         real = findbig.identity
         known = real(os.stat(first))
@@ -512,7 +514,7 @@ class TestTwoPathsToOneDirectory(unittest.TestCase):
             return known if found == twin else found
 
         with mock.patch.object(findbig, "identity", identity):
-            return findbig.walk(self.tmp).sizes
+            return findbig.walk(self.tmp, options).sizes
 
     def test_counted_once_at_the_nearest_path(self):
         """The nearest path is kept whichever name the walk meets first."""
@@ -527,6 +529,18 @@ class TestTwoPathsToOneDirectory(unittest.TestCase):
                 self.assertNotIn(far, sizes)
                 self.assertNotIn(os.path.join(far, "file"), sizes)
                 shutil.rmtree(os.path.join(self.tmp, name))
+
+    def test_excluded_path_does_not_hide_the_other(self):
+        """A directory excluded at one path is counted at the other."""
+        near = self.add_file("near", "file")
+        far = self.add_file("deep", "far", "file")
+        for kept, name in ((far, "near"), (near, "far")):
+            with self.subTest(name=name):
+                sizes = self.sizes_with_same_directory(
+                    near, far, findbig.Options(exclude=(name,))
+                )
+                self.assertEqual(sizes[kept], 1024)
+                self.assertEqual(sizes[self.tmp], 1024)
 
     def test_search_path_inside_itself_is_left_out(self):
         """The search path is not walked again at a path below it."""

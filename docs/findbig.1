@@ -8,6 +8,9 @@
 .Nm
 .Op Fl x
 .Op Fl n Ar lines
+.Op Fl -exclude Ar pattern
+.Op Fl -min-size Ar size
+.Op Fl -files | Fl -dirs
 .Op Fl -csv | Fl -json
 .Op Ar search_path
 .Nm
@@ -41,6 +44,24 @@ entries, a whole number greater than 0.
 The default is the terminal's height less 5.
 .It Fl x , Fl -one-file-system
 Neither walk, count, nor list a file or directory on another file system than the search path's own.
+.It Fl -exclude Ar pattern
+Neither walk, count, nor list an entry whose name matches the shell-style
+.Ar pattern ,
+with upper and lower case kept apart.
+The pattern is matched against each name below
+.Ar search_path ,
+not against a path, so one that holds a slash is a usage error.
+The option may be given more than once.
+.It Fl -min-size Ar size
+List nothing smaller than
+.Ar size ,
+a whole number of bytes, alone or followed by K, M, G, or T for a unit of 1024 each.
+.It Fl -files
+List only files, and anything else that is not a directory, such as a symbolic link.
+It cannot be combined with
+.Fl -dirs .
+.It Fl -dirs
+List only directories.
 .It Fl -csv
 Write comma-separated values (CSV) instead of the table.
 .It Fl -json
@@ -99,6 +120,12 @@ List the ten largest entries under
 .Pa /tmp :
 .Pp
 .Dl $ findbig -n 10 /tmp
+.Pp
+List files of 100 megabytes or more, leaving out every
+.Pa .git
+directory and disk image:
+.Pp
+.Dl $ findbig --files --min-size 100M --exclude .git --exclude '*.iso'
 .Pp
 List every entry over 40,000,000 bytes with
 .Xr jq 1 :
