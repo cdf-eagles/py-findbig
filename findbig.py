@@ -23,6 +23,7 @@ import re
 import shutil
 import sys
 import time
+import urllib.parse
 from datetime import datetime, timezone
 from operator import itemgetter
 
@@ -36,6 +37,8 @@ SIZE_WIDTH = 10
 # Every column but the name, the three " | " separators, and one spare column
 FIXED_WIDTH = 2 * AGE_WIDTH + SIZE_WIDTH + 3 * 3 + 1
 SIZE_UNITS = ("K", "M", "G", "T")
+# The comma-separated values columns and the JSON fields, in order
+FIELDS = ("path", "size_bytes", "created", "changed", "modified")
 MINUTE = 60
 HOUR = 60 * MINUTE
 DAY = 24 * HOUR
@@ -401,60 +404,70 @@ def utc_timestamp(seconds):
     )
 
 
-def utc_times(path, field):
+def utc_times(path):
     """
-    Return the times of path from field and from its modification time as
-    UTC timestamps, read from the entry itself with one lstat; None when it
-    cannot be read or the time is not recorded.
+    Return the creation, change, and modification times of path as UTC
+    timestamps, read from the entry itself with one lstat: None for all
+    three when it cannot be read, and for a creation or change time that is
+    not recorded.
     """
     try:
         info = os.lstat(path)
     except OSError:
-        return None, None
-    created = getattr(info, field)
-    created_time = utc_timestamp(created) if created > 0 else None
-    return created_time, utc_timestamp(info.st_mtime)
+        return None, None, None
+    born = getattr(info, "st_birthtime", 0)
+    return (
+        utc_timestamp(born) if born > 0 else None,
+        utc_timestamp(info.st_ctime) if info.st_ctime > 0 else None,
+        utc_timestamp(info.st_mtime),
+    )
 
 
-def times(path, field):
+def times(path):
+    """Return utc_times(path) with an empty text in place of each None."""
+    return tuple(value or "" for value in utc_times(path))
+
+
+def json_names(path):
     """
-    Return the times of path from field and from its modification time as
-    UTC timestamps; empty when it cannot be read or the time is not recorded.
+    Return the JSON fields that name path: path, its bytes read as UTF-8 in
+    every locale, and only when they are not valid UTF-8 path_encoded, the
+    bytes percent-encoded.
     """
-    return tuple(value or "" for value in utc_times(path, field))
+    name = os.fsencode(path)
+    try:
+        return {"path": name.decode("utf-8")}
+    except UnicodeDecodeError:
+        return {
+            "path": name.decode("utf-8", "surrogateescape"),
+            "path_encoded": urllib.parse.quote(name),
+        }
 
 
 def write_csv(rows, stream=None):
     """
-    Write (path, size) rows as comma-separated values with a header row:
-    the full path, the size in bytes, and the creation (or change) and
+    Write (path, size) rows as comma-separated values with a header row of
+    FIELDS: the full path, the size in bytes, and the creation, change, and
     modification times in UTC.
     """
-    label, field = creation_column()
     writer = csv.writer(stream or sys.stdout, lineterminator="\n")
-    writer.writerow(("path", "size_bytes", label.lower(), "modified"))
+    writer.writerow(FIELDS)
     for path, size in rows:
-        writer.writerow((path, size) + times(path, field))
+        writer.writerow((path, size) + times(path))
 
 
 def write_json(rows, stream=None):
     """
-    Write (path, size) rows as one JSON array of objects with the same fields
-    as the comma-separated values; a time that cannot be read or is not
-    recorded is null.
+    Write (path, size) rows as one JSON array of objects with FIELDS as
+    their names; a time that cannot be read or is not recorded is null. A
+    path that is not valid UTF-8 also has its bytes, percent-encoded, as
+    path_encoded.
     """
-    label, field = creation_column()
     records = []
     for path, size in rows:
-        created, modified = utc_times(path, field)
-        records.append(
-            {
-                "path": path,
-                "size_bytes": size,
-                label.lower(): created,
-                "modified": modified,
-            }
-        )
+        record = dict(zip(FIELDS, (path, size) + utc_times(path)))
+        record.update(json_names(path))
+        records.append(record)
     stream = stream or sys.stdout
     json.dump(records, stream, indent=2)
     stream.write("\n")

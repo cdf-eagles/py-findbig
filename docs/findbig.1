@@ -103,16 +103,17 @@ In the path, a backslash is doubled, and every character that cannot be printed,
 .Pp
 With
 .Fl -csv ,
-the output is a header row, then one row per entry with the full path, the size in whole bytes, and the creation (or change) and modification times as Coordinated Universal Time (UTC) timestamps in ISO 8601 form.
+the output is a header row, then one row per entry with the full path, the size in whole bytes, and the creation, change, and modification times as Coordinated Universal Time (UTC) timestamps in ISO 8601 form.
 The columns are named
 .Ql path ,
 .Ql size_bytes ,
-.Ql created
-or
+.Ql created ,
 .Ql changed ,
 and
 .Ql modified ;
-a time that cannot be read or is not recorded is empty.
+a time that cannot be read or is not recorded is empty, as
+.Ql created
+is where Python reports no birth time, as on Linux.
 A byte of a path that is not valid UTF-8 is written unchanged.
 .Pp
 With
@@ -120,6 +121,8 @@ With
 the output is one array of objects with the same fields and names as the CSV columns.
 The size is a whole number of bytes, and a time that cannot be read or is not recorded is
 .Ql null .
+A path that is not valid UTF-8 also has its bytes, percent-encoded, in the field
+.Ql path_encoded .
 .Sh EXIT STATUS
 .Ex -std
 A run that could not read a directory lists the rest and exits with status 1.
