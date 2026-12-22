@@ -418,6 +418,61 @@ class TestFileNames(unittest.TestCase):
         self.assertIn(b"\nbad-\xff\xfe-name,1,", raw.getvalue())
 
 
+class TestLongPaths(unittest.TestCase):
+    """Paths wider than the table's name column."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.deep = os.path.join(self.tmp, "d" * 40, "e" * 40)
+        os.makedirs(self.deep)
+        self.name = os.path.join(self.deep, "wanted.bin")
+        write_file(self.name, 4096)
+
+    def table(self, terminal):
+        """Return the table for a terminal 60 columns wide, or for a pipe."""
+        out = io.StringIO()
+        narrow = os.terminal_size((60, 24))
+        with mock.patch.object(
+            shutil, "get_terminal_size", return_value=narrow
+        ), mock.patch.object(
+            out, "isatty", return_value=terminal
+        ), contextlib.redirect_stdout(
+            out
+        ):
+            findbig.findbig(self.tmp, 10)
+        return out.getvalue()
+
+    def test_short_names_are_unchanged(self):
+        """A name that fits is shown whole."""
+        self.assertEqual(findbig.fit("/a/b", 16), "/a/b")
+
+    def test_cut_keeps_the_last_component(self):
+        """A longer name keeps its start and its last component."""
+        cut = findbig.fit("/top/" + "d" * 30 + "/wanted.bin", 24)
+        self.assertEqual(cut, "/top/ddddd.../wanted.bin")
+
+    def test_cut_keeps_the_end_of_a_long_component(self):
+        """A last component wider than the column keeps its end."""
+        cut = findbig.fit("/top/" + "f" * 40 + ".bin", 16)
+        self.assertEqual(cut, "..." + "f" * 9 + ".bin")
+
+    def test_terminal_table_keeps_the_file_name(self):
+        """On a terminal the cut row fits and still names the file."""
+        lines = self.table(terminal=True).splitlines()
+        row = [line for line in lines if "wanted.bin " in line]
+        self.assertEqual(len(row), 1)
+        self.assertIn("...", row[0])
+        self.assertEqual(len(row[0]), len(lines[1]))
+        self.assertLessEqual(len(lines[1]), 60)
+
+    def test_piped_table_is_not_cut(self):
+        """When standard output is not a terminal the path is whole."""
+        output = self.table(terminal=False)
+        self.assertIn(self.name + " ", output)
+        self.assertNotIn("...", output)
+
+
 class TestCsvOutput(unittest.TestCase):
     """The --csv option."""
 

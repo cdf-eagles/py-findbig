@@ -48,7 +48,7 @@ Print the usage and exit.
 Print the release version and exit.
 .El
 .Sh OUTPUT
-By default the output is a table sized to the terminal, with the path cut to fit, the time since the entry was created, the time since it was modified, and the size in bytes, kilobytes (K), megabytes (M), gigabytes (G), or terabytes (T) of 1024 each.
+By default the output is a table sized to the terminal, with the path, the time since the entry was created, the time since it was modified, and the size in bytes, kilobytes (K), megabytes (M), gigabytes (G), or terabytes (T) of 1024 each.
 The creation column, labelled
 .Ql Created ,
 is read from the birth time on systems that record one, such as
@@ -60,6 +60,9 @@ Ages are read from each entry itself, and an age that cannot be read shows as
 .Ql - .
 A time more than a second in the future shows as
 .Ql future .
+A path wider than the terminal keeps its start and its last component, with
+.Ql ...
+in place of what is cut; nothing is cut when the output is not a terminal.
 In the path, a backslash is doubled, and every character that cannot be printed, such as a line break, an escape character, or a byte that is not valid 8-bit Unicode Transformation Format (UTF-8), is written as a backslash escape, so a name cannot change the terminal's display.
 .Pp
 With

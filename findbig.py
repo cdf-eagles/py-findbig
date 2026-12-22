@@ -26,6 +26,8 @@ from operator import itemgetter
 # The release this script belongs to, as tagged on GitHub without the "v"
 __version__ = "0.7.0"
 NAME_MIN_WIDTH = 16
+# Marks the part cut out of a name wider than its column
+CUT_MARK = "..."
 AGE_WIDTH = 12
 SIZE_WIDTH = 10
 # Every column but the name, the three " | " separators, and one spare column
@@ -95,6 +97,34 @@ def visible(text):
         else:
             parts.append(char.encode("unicode_escape").decode("ascii"))
     return "".join(parts)
+
+
+def fit(name, width):
+    """
+    Return name in at most width characters: one that is longer keeps its
+    start and its last path component around CUT_MARK, or only its end when
+    that component alone does not fit.
+    """
+    if len(name) <= width:
+        return name
+    keep = width - len(CUT_MARK)
+    index = name.rfind(os.sep, 0, len(name) - 1)
+    last = name[index:] if index >= 0 else name
+    if len(last) >= keep:
+        return CUT_MARK + name[-keep:]
+    return name[: keep - len(last)] + CUT_MARK + last
+
+
+def name_width(names):
+    """
+    Return the width of the table's name column: the longest name, limited
+    to the terminal's width only when standard output is a terminal.
+    """
+    longest = max(NAME_MIN_WIDTH, max(len(name) for name in names))
+    if not sys.stdout.isatty():
+        return longest
+    columns = shutil.get_terminal_size().columns
+    return max(NAME_MIN_WIDTH, min(longest, columns - FIXED_WIDTH))
 
 
 def creation_column(stat_type=os.stat_result):
@@ -199,10 +229,8 @@ def largest(sizes, count):
 def print_table(rows):
     """Print (path, size) rows as a table sized for the terminal."""
     label, field = creation_column()
-    columns = shutil.get_terminal_size().columns
     names = [visible(path) for path, _ in rows]
-    longest = max(len(name) for name in names)
-    width = max(NAME_MIN_WIDTH, min(longest, columns - FIXED_WIDTH))
+    width = name_width(names)
 
     header = (
         f"{'Directory/File':^{width}} | {label:^{AGE_WIDTH}} | "
@@ -217,7 +245,7 @@ def print_table(rows):
     for name, (path, size) in zip(names, rows):
         created, modified = ages(path, field, now)
         print(
-            f"{name[:width]:<{width}} | {created:<{AGE_WIDTH}} | "
+            f"{fit(name, width):<{width}} | {created:<{AGE_WIDTH}} | "
             f"{modified:<{AGE_WIDTH}} | {human_size(size):>{SIZE_WIDTH}}"
         )
 
