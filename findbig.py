@@ -40,6 +40,8 @@ MINUTE = 60
 HOUR = 60 * MINUTE
 DAY = 24 * HOUR
 YEAR = 365 * DAY
+# The unit of a stat result's st_blocks, in bytes
+BLOCK = 512
 # A time less than this many seconds ahead is shown as an age of 0
 FUTURE_SLACK = 1
 
@@ -55,6 +57,7 @@ class Options:
     min_size: int = 0
     files_only: bool = False
     dirs_only: bool = False
+    disk_usage: bool = False
 
 
 def human_size(size):
@@ -167,15 +170,17 @@ def ages(path, field, now):
     return created_age, format_age(now - info.st_mtime)
 
 
-def entry_size(entry):
+def entry_size(entry, disk_usage=False):
     """
-    Return a file entry's size in bytes: 0 for a symbolic link or an entry
-    that can no longer be read.
+    Return a file entry's size in bytes, or with disk_usage the space
+    allocated to it: 0 for a symbolic link or an entry that can no longer be
+    read.
     """
     try:
         if entry.is_symlink():
             return 0
-        return entry.stat(follow_symlinks=False).st_size
+        info = entry.stat(follow_symlinks=False)
+        return info.st_blocks * BLOCK if disk_usage else info.st_size
     except OSError:
         return 0
 
@@ -246,18 +251,43 @@ def first_sight(entry, seen):
     return True
 
 
-def covered(path, device, seen, patterns=()):
+def first_name(entry, seen):
+    """
+    Return True unless the file entry is another name of a hard-linked file
+    already in seen, and add it; also True if it cannot be read.
+    """
+    try:
+        info = entry.stat(follow_symlinks=False)
+    except OSError:
+        return True
+    if info.st_nlink < 2:
+        return True
+    key = info.st_dev, info.st_ino
+    if key in seen:
+        return False
+    seen.add(key)
+    return True
+
+
+def covered(path, device, seen, options):
     """
     Yield each entry of the directory path that a walk covers, with whether
-    it is a directory: every entry on device but a directory in seen and an
-    entry whose name matches one of patterns.
+    it is a directory: every entry on device but a directory in seen, an
+    entry whose name matches one of options.exclude, and with
+    options.disk_usage a hard-linked file in seen.
     """
     with os.scandir(path) as entries:
         for entry in entries:
-            if excluded(entry.name, patterns) or not on_device(entry, device):
+            if excluded(entry.name, options.exclude):
+                continue
+            if not on_device(entry, device):
                 continue
             directory = is_directory(entry)
-            if not directory or first_sight(entry, seen):
+            if directory:
+                kept = first_sight(entry, seen)
+            else:
+                kept = not options.disk_usage or first_name(entry, seen)
+            if kept:
                 yield entry, directory
 
 
@@ -271,7 +301,9 @@ def walk(top, options=None):
     A directory that several paths lead to is walked, counted, and listed
     once, at the path nearest to top. With options.one_file_system, an entry
     on another file system than top's is neither walked, counted, nor listed,
-    and neither is an entry whose name matches one of options.exclude.
+    and neither is an entry whose name matches one of options.exclude. With
+    options.disk_usage, a file's size is the space allocated to it, and a
+    hard-linked file is counted and listed once, at the name nearest to top.
     """
     options = options or Options()
     device = device_of(top) if options.one_file_system else None
@@ -288,13 +320,11 @@ def walk(top, options=None):
         found = []
         total = 0
         try:
-            for entry, directory in covered(
-                path, device, seen, options.exclude
-            ):
+            for entry, directory in covered(path, device, seen, options):
                 if directory:
                     found.append(entry.path)
                 else:
-                    size = entry_size(entry)
+                    size = entry_size(entry, options.disk_usage)
                     sizes[entry.path] = size
                     total += size
         except FileNotFoundError:
@@ -571,6 +601,12 @@ def build_parser():
         help="List nothing smaller than this many bytes; K, M, G, or T "
         "after the number means a unit of 1024 each.",
     )
+    parser.add_argument(
+        "--disk-usage",
+        action="store_true",
+        help="Size each file by the disk space allocated to it, and count "
+        "and list a hard-linked file once.",
+    )
     kind = parser.add_mutually_exclusive_group()
     kind.add_argument(
         "--files",
@@ -637,6 +673,7 @@ def main(argv=None):
                 min_size=args.min_size,
                 files_only=args.files_only,
                 dirs_only=args.dirs_only,
+                disk_usage=args.disk_usage,
             ),
         )
         sys.stdout.flush()

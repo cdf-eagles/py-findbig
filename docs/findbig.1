@@ -10,6 +10,7 @@
 .Op Fl n Ar lines
 .Op Fl -exclude Ar pattern
 .Op Fl -min-size Ar size
+.Op Fl -disk-usage
 .Op Fl -files | Fl -dirs
 .Op Fl -csv | Fl -json
 .Op Ar search_path
@@ -28,7 +29,9 @@ Of two entries the same size, a directory is listed before what is in it.
 A directory's size is the total of the files below it; the size the file system reports for the directory itself is not counted, so an empty directory has a size of 0.
 Sizes are apparent sizes, the bytes in each file, not the disk blocks
 .Xr du 1
-counts, and a hard-linked file counts once for each of its names.
+counts, and a hard-linked file counts once for each of its names; see
+.Fl -disk-usage
+for the other view.
 A directory that several paths lead to is counted and listed once, at the path nearest to
 .Ar search_path .
 Symbolic links are listed but not followed, and count as 0 bytes; the search path itself may be a symbolic link to a directory.
@@ -56,6 +59,13 @@ The option may be given more than once.
 List nothing smaller than
 .Ar size ,
 a whole number of bytes, alone or followed by K, M, G, or T for a unit of 1024 each.
+.It Fl -disk-usage
+Size each file by the disk space its file system reports as allocated to it, instead of the bytes in it, so a sparse file or a file on a compressed file system shows what it occupies.
+A hard-linked file is counted and listed once, at the name nearest to
+.Ar search_path ,
+and
+.Fl -min-size
+compares the allocated size.
 .It Fl -files
 List only files, and anything else that is not a directory, such as a symbolic link.
 It cannot be combined with

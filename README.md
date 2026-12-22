@@ -56,9 +56,10 @@ Or download `findbig.py` and `SHA256SUMS` from a [release](https://github.com/cd
 * The directories above a large file repeat its bytes, so they fill the first rows. `--files` lists everything but directories, symbolic links included, and `--dirs` lists only directories, each still filling the number of lines asked for; the two cannot be combined.
 * `--min-size SIZE` lists nothing smaller than `SIZE`, a whole number of bytes, alone or followed by `K`, `M`, `G`, or `T` for a unit of 1024 each. A run that lists nothing prints an empty table, header row, or array, and is not an error.
 * `--exclude PATTERN`, which may be given more than once, takes a shell-style pattern such as `.git` or `*.iso`, matched against the whole name of each entry under the search path, with upper and lower case kept apart. A matching file or directory is neither walked, counted in the directories above it, nor listed, and one that cannot be read is not reported. Unlike the pattern of GNU `du --exclude`, it is never matched against a path, so a pattern that holds a slash, such as `.git/` or `src/build`, is a usage error. Quote a pattern so that the shell does not expand it.
-* A directory's size is the total of the files below it; the size the file system reports for the directory itself is not counted, so an empty directory shows `0B`. A hard-linked file counts once for each of its names.
-* A directory that several paths lead to is counted and listed once, at the path nearest to the search path. A walk of `/` on macOS therefore lists `/Users` and not `/System/Volumes/Data/Users`, and a Linux bind mount is not counted again. A FreeBSD `nullfs` mount has a device number of its own, so it is counted again unless `-x` leaves it out.
-* Sizes are apparent sizes (the bytes in each file), shown in bytes, then kilobytes (K), megabytes (M), gigabytes (G), or terabytes (T) of 1024 each. They are not what `du` shows: `du` counts disk blocks by default, and counts each directory's own size and each hard-linked file once.
+* A directory's size is the total of the files below it; the size the file system reports for the directory itself is not counted, so an empty directory shows `0B`. A hard-linked file counts once for each of its names, unless `--disk-usage` is given.
+* A directory that several paths lead to is counted and listed once, at the path nearest to the search path. A walk of `/` on macOS therefore lists `/Users` and not `/System/Volumes/Data/Users`, and a directory bind-mounted on Linux is not counted again; a single file mounted at a second path is. A FreeBSD `nullfs` mount has a device number of its own, so it is counted again unless `-x` leaves it out.
+* Sizes are apparent sizes (the bytes in each file) unless `--disk-usage` is given, shown in bytes, then kilobytes (K), megabytes (M), gigabytes (G), or terabytes (T) of 1024 each. Apparent sizes are not what `du` shows: `du` counts disk blocks by default, and counts each directory's own size and each hard-linked file once.
+* With `--disk-usage`, which is off by default, a file's size is the disk space its file system reports as allocated to it instead of the bytes in it, so a sparse file, such as a virtual machine's disk image, or a file on a compressed file system shows what it occupies. `--min-size` then compares that size. A hard-linked file is counted and listed once, at the name nearest to the search path, as `du` does for the first name it meets; the sizes of directories and symbolic links themselves are still not counted, so totals are lower than those of `du`.
 * Symbolic links are listed but not followed, and count as 0 bytes. The search path itself may be a symbolic link to a directory.
 * Every file system mounted under the search path is walked. With `-x` (`--one-file-system`), which is off by default, a file or directory on another file system than the search path's own is neither walked, counted, nor listed, as with `du -x`; `findbig -x /` then leaves out `/proc` and network mounts. File systems are told apart by device number; on macOS `/` and `/Users` share one, so `findbig -x /` still includes `/Users`.
 * A file or directory that vanishes during the walk, or a directory that cannot be read, counts as 0 bytes, and an age that cannot be read shows as `-`.
@@ -81,7 +82,7 @@ The default number of lines is the terminal's height less 5: a standard 80x24 te
 ```
 $ findbig.py -h
 usage: findbig.py [-h] [-n LINES] [-x] [--exclude PATTERN] [--min-size SIZE]
-                  [--files | --dirs] [--csv | --json] [-V]
+                  [--disk-usage] [--files | --dirs] [--csv | --json] [-V]
                   [search_path]
 
 This script recursively finds the largest files/directories in the current
@@ -104,6 +105,9 @@ options:
   --min-size SIZE       List nothing smaller than this many bytes; K, M, G, or
                         T after the number means a unit of 1024 each.
                         (default: 0)
+  --disk-usage          Size each file by the disk space allocated to it, and
+                        count and list a hard-linked file once. (default:
+                        False)
   --files               List only files, and anything else that is not a
                         directory. (default: False)
   --dirs                List only directories. (default: False)
