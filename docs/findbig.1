@@ -1,4 +1,4 @@
-.Dd November 14, 2026
+.Dd December 22, 2026
 .Dt FINDBIG 1
 .Os
 .Sh NAME
@@ -57,6 +57,7 @@ and macOS; elsewhere, such as on Linux, it is labelled
 and is read from the inode change time.
 Ages are read from each entry itself, and an age that cannot be read shows as
 .Ql - .
+In the path, a backslash is doubled, and every character that cannot be printed, such as a line break, an escape character, or a byte that is not valid 8-bit Unicode Transformation Format (UTF-8), is written as a backslash escape, so a name cannot change the terminal's display.
 .Pp
 With
 .Fl -csv ,
@@ -70,6 +71,7 @@ or
 and
 .Ql modified ;
 a time that cannot be read or is not recorded is empty.
+A byte of a path that is not valid UTF-8 is written unchanged.
 .Pp
 With
 .Fl -json ,

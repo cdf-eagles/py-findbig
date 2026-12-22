@@ -66,6 +66,26 @@ def format_age(seconds):
     return f"{seconds / YEAR:.2f} (yr)"
 
 
+def visible(text):
+    """
+    Return text with a backslash, and every character that cannot be
+    printed, written as a backslash escape; a byte that is not valid UTF-8
+    is written as its own value.
+    """
+    parts = []
+    for char in text:
+        code = ord(char)
+        if char == "\\":
+            parts.append("\\\\")
+        elif 0xDC80 <= code <= 0xDCFF:
+            parts.append(f"\\x{code - 0xDC00:02x}")
+        elif char.isprintable():
+            parts.append(char)
+        else:
+            parts.append(char.encode("unicode_escape").decode("ascii"))
+    return "".join(parts)
+
+
 def creation_column(stat_type=os.stat_result):
     """
     Return the creation column's label and the stat field it reads: the birth
@@ -160,7 +180,8 @@ def print_table(rows):
     """Print (path, size) rows as a table sized for the terminal."""
     label, field = creation_column()
     columns = shutil.get_terminal_size().columns
-    longest = max(len(path) for path, _ in rows)
+    names = [visible(path) for path, _ in rows]
+    longest = max(len(name) for name in names)
     width = max(NAME_MIN_WIDTH, min(longest, columns - FIXED_WIDTH))
 
     header = (
@@ -173,10 +194,10 @@ def print_table(rows):
     )
 
     now = time.time()
-    for path, size in rows:
+    for name, (path, size) in zip(names, rows):
         created, modified = ages(path, field, now)
         print(
-            f"{path[:width]:<{width}} | {created:<{AGE_WIDTH}} | "
+            f"{name[:width]:<{width}} | {created:<{AGE_WIDTH}} | "
             f"{modified:<{AGE_WIDTH}} | {human_size(size):>{SIZE_WIDTH}}"
         )
 
@@ -247,6 +268,16 @@ def write_json(rows, stream=None):
     stream.write("\n")
 
 
+def write_names_as_bytes():
+    """
+    Make standard output write a byte of a name that is not valid UTF-8
+    unchanged.
+    """
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if reconfigure is not None:
+        reconfigure(errors="surrogateescape")
+
+
 def findbig(search_path, rows_to_print, csv_output=False, json_output=False):
     """
     Walk search_path and print its largest files and directories, as a table,
@@ -255,6 +286,7 @@ def findbig(search_path, rows_to_print, csv_output=False, json_output=False):
     """
     rows = largest(walk_sizes(search_path), rows_to_print)
     if csv_output:
+        write_names_as_bytes()
         write_csv(rows)
     elif json_output:
         write_json(rows)

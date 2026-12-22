@@ -314,6 +314,58 @@ class TestWalk(unittest.TestCase):
         self.assertTrue(line_for(output, self.top).endswith("2.0K"))
 
 
+class TestFileNames(unittest.TestCase):
+    """Names holding characters that cannot be printed."""
+
+    def test_printable_names_are_unchanged(self):
+        """Printable characters, ASCII or not, are shown as they are."""
+        self.assertEqual(
+            findbig.visible("na\u00efve \u65e5\u672c"),
+            "na\u00efve \u65e5\u672c",
+        )
+
+    def test_escapes_are_unambiguous(self):
+        """A backslash is doubled, so an escape cannot be forged."""
+        self.assertEqual(findbig.visible("a\\x1bb"), "a\\\\x1bb")
+        self.assertEqual(findbig.visible("a\x1bb"), "a\\x1bb")
+
+    def test_table_shows_control_characters_as_escapes(self):
+        """An escape character or a line break never reaches the table."""
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        write_file(os.path.join(tmp, "esc\x1b[31m\nname"), 4096)
+        output = run_findbig(tmp)
+        self.assertNotIn("\x1b", output)
+        self.assertEqual(len(output.splitlines()), 4)
+        self.assertIn(
+            findbig.visible(tmp) + os.sep + "esc\\x1b[31m\\nname ", output
+        )
+
+    def test_table_lists_a_name_that_is_not_utf_8(self):
+        """Such a name is shown with its bytes escaped, on a strict stream."""
+        raw = io.BytesIO()
+        out = io.TextIOWrapper(raw, encoding="utf-8", errors="strict")
+        with mock.patch.object(
+            shutil, "get_terminal_size", return_value=WIDE_TERMINAL
+        ), contextlib.redirect_stdout(out):
+            findbig.print_table([("bad-\udcff\udcfe-name", 1)])
+        out.flush()
+        self.assertIn(b"bad-\\xff\\xfe-name ", raw.getvalue())
+
+    def test_csv_writes_a_name_that_is_not_utf_8_as_its_bytes(self):
+        """Such a name is written with the bytes it has on disk."""
+        raw = io.BytesIO()
+        out = io.TextIOWrapper(
+            raw, encoding="utf-8", errors="strict", newline=""
+        )
+        with mock.patch.object(
+            findbig, "walk_sizes", return_value={"bad-\udcff\udcfe-name": 1}
+        ), contextlib.redirect_stdout(out):
+            findbig.findbig("top", 5, csv_output=True)
+        out.flush()
+        self.assertIn(b"\nbad-\xff\xfe-name,1,", raw.getvalue())
+
+
 class TestCsvOutput(unittest.TestCase):
     """The --csv option."""
 
