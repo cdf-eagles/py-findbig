@@ -8,6 +8,7 @@
   - A path wider than the table's name column keeps its start and its last component, with `...` in place of what is cut, where the cut used to remove the end of the path and with it the file's name. The table cuts nothing when its output goes to a file or a pipe, where it used to cut at 80 columns. Fixes issue #67; found internally from backlog item 813.
   - A run whose reader closes the output early, such as `findbig | head`, ends quietly with exit status 1, and an interrupted run ends with exit status 130; both used to end in a Python traceback. Fixes issue #68; found internally from backlog item 814.
   - `__version__` is 0.7.1 for the v0.7.1 release, which ships the six fixes above; the README's package file names and help text follow it.
+  - A `-x` (`--one-file-system`) option, off by default, neither walks, counts, nor lists a file or directory on another file system than the search path's own, as `du -x` does, so `findbig -x /` leaves out `/proc` and network mounts. Closes issue #70; found internally from backlog item 816.
 - 2026-12-21
   - The `Packages` workflow reads the committed `.apk` public key's details into a variable before it checks for 4096 bits, instead of piping them through `head` and `grep -q`, which can close the pipe early and fail the step at random; shellcheck 0.12.0 refuses the old form. Found internally from backlog item 809.
 - 2026-12-17

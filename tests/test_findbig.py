@@ -419,6 +419,74 @@ class TestFileNames(unittest.TestCase):
         self.assertIn(b"\nbad-\xff\xfe-name,1,", raw.getvalue())
 
 
+class TestOneFileSystem(unittest.TestCase):
+    """The -x option."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.other = os.path.join(self.tmp, "other")
+        os.makedirs(self.other)
+        write_file(os.path.join(self.other, "far.bin"), 4096)
+        write_file(os.path.join(self.tmp, "near.bin"), 1024)
+
+    def test_off_by_default(self):
+        """Without -x every directory is walked."""
+        self.assertFalse(findbig.parse_args([self.tmp]).one_file_system)
+        for flag in ("-x", "--one-file-system"):
+            self.assertTrue(
+                findbig.parse_args([flag, self.tmp]).one_file_system
+            )
+        self.assertEqual(findbig.walk(self.tmp).sizes[self.tmp], 5120)
+
+    def test_device_is_compared(self):
+        """An entry is on the device when its device number matches."""
+        entry = mock.Mock()
+        entry.stat.return_value = types.SimpleNamespace(st_dev=7)
+        self.assertTrue(findbig.on_device(entry, None))
+        self.assertTrue(findbig.on_device(entry, 7))
+        self.assertFalse(findbig.on_device(entry, 8))
+        entry.stat.side_effect = OSError
+        self.assertTrue(findbig.on_device(entry, 8))
+
+    def test_other_file_system_is_left_out(self):
+        """A directory on another device is not walked, counted or listed."""
+
+        def on_device(entry, _device):
+            return entry.path != self.other
+
+        with mock.patch.object(findbig, "on_device", on_device):
+            code, out, err = run_main(["-x", self.tmp])
+        self.assertEqual((code, err), (0, ""))
+        self.assertNotIn("other", out)
+        self.assertTrue(line_for(out, self.tmp).endswith("1.0K"))
+
+    def test_file_mounted_from_another_file_system_is_left_out(self):
+        """A single file on another device is not counted or listed."""
+        mounted = os.path.join(self.tmp, "near.bin")
+
+        def on_device(entry, _device):
+            return entry.path != mounted
+
+        with mock.patch.object(findbig, "on_device", on_device):
+            code, out, err = run_main(["-x", self.tmp])
+        self.assertEqual((code, err), (0, ""))
+        self.assertNotIn("near.bin", out)
+        self.assertTrue(line_for(out, self.tmp).endswith("4.0K"))
+
+    def test_search_path_that_vanished_counts_as_0_bytes(self):
+        """A search path gone before the walk is no error with -x either."""
+        gone = os.path.join(self.tmp, "gone")
+        options = findbig.Options(one_file_system=True)
+        self.assertEqual(findbig.walk(gone, options), findbig.walk(gone))
+
+    def test_same_file_system_is_walked(self):
+        """With -x a directory on the search path's device is walked."""
+        options = findbig.Options(one_file_system=True)
+        sizes = findbig.walk(self.tmp, options).sizes
+        self.assertEqual(sizes[self.other], 4096)
+
+
 class TestEarlyEnd(unittest.TestCase):
     """A reader that closes early, and an interrupt."""
 
