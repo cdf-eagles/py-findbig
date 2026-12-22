@@ -87,6 +87,7 @@ The size is a whole number of bytes, and a time that cannot be read or is not re
 .Sh EXIT STATUS
 .Ex -std
 A run that could not read a directory lists the rest and exits with status 1.
+A run whose reader closed the output early also exits with status 1, and an interrupted run with status 130.
 A usage error, such as a search path that is not a directory, exits with status 2.
 .Sh EXAMPLES
 List the ten largest entries under

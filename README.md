@@ -59,6 +59,7 @@ Or download `findbig.py` and `SHA256SUMS` from a [release](https://github.com/cd
 * A file or directory that vanishes during the walk, or a directory that cannot be read, counts as 0 bytes, and an age that cannot be read shows as `-`.
 * When a directory could not be read, the totals above it are too low, so after the output one line on standard error says how many there were, and the exit status is 1 instead of 0. A directory that only vanished during the walk is not reported.
 * A time more than a second in the future shows as `future` in the table.
+* When the program reading the output closes early, as `head` does, the run ends quietly with exit status 1, and an interrupt ends it with exit status 130.
 * The second column is the time since the entry was created, labelled `Created`, on systems that record a birth time, such as macOS and FreeBSD; a file system that records none shows `-`. Elsewhere, such as on Linux, it is the time since the entry's inode last changed, labelled `Changed`.
 * In the table, a path wider than the terminal keeps its start and its last component, with `...` in place of what is cut, so the file or directory it names stays readable. Nothing is cut when the output goes to a file or a pipe.
 * Ages are read from each entry itself, so a symbolic link shows its own ages, not its target's.
