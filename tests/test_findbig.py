@@ -708,11 +708,10 @@ class TestCsvOutput(unittest.TestCase):
         self.assertEqual(table_paths(out)[0], self.tmp)
 
     def test_header_names_the_columns(self):
-        """The header names the path, bytes, creation, and modified."""
-        label = findbig.creation_column()[0].lower()
+        """The header names the same five columns on every system."""
         self.assertEqual(
             self.csv_rows(self.tmp)[0],
-            ["path", "size_bytes", label, "modified"],
+            ["path", "size_bytes", "created", "changed", "modified"],
         )
 
     def test_rows_read_back_to_the_walk(self):
@@ -752,26 +751,33 @@ class TestCsvOutput(unittest.TestCase):
         row = next(
             row for row in self.csv_rows(self.tmp) if row[0] == self.big
         )
-        modified = datetime.fromisoformat(row[3])
+        modified = datetime.fromisoformat(row[4])
         self.assertEqual(modified.utcoffset().total_seconds(), 0)
         self.assertEqual(
             modified,
             datetime(2023, 11, 14, 22, 13, 20, tzinfo=timezone.utc),
         )
-        self.assertNotEqual(row[2], "")
+        self.assertNotEqual(row[3], "")
 
     def test_unrecorded_or_unreadable_times_are_empty(self):
         """A birth time of 0 or an entry lstat cannot read gives empty."""
-        info = types.SimpleNamespace(st_birthtime=0, st_mtime=86400)
+        day = "1970-01-02T00:00:00+00:00"
+        info = types.SimpleNamespace(
+            st_birthtime=0, st_ctime=86400, st_mtime=86400
+        )
         with mock.patch.object(findbig.os, "lstat", return_value=info):
-            self.assertEqual(
-                findbig.times("x", "st_birthtime"),
-                ("", "1970-01-02T00:00:00+00:00"),
-            )
+            self.assertEqual(findbig.times("x"), ("", day, day))
         with mock.patch.object(
             findbig.os, "lstat", side_effect=FileNotFoundError
         ):
-            self.assertEqual(findbig.times("x", "st_ctime"), ("", ""))
+            self.assertEqual(findbig.times("x"), ("", "", ""))
+
+    def test_system_without_a_birth_time_has_an_empty_created(self):
+        """Where lstat gives no birth time the created column is empty."""
+        day = "1970-01-02T00:00:00+00:00"
+        info = types.SimpleNamespace(st_ctime=86400, st_mtime=86400)
+        with mock.patch.object(findbig.os, "lstat", return_value=info):
+            self.assertEqual(findbig.times("x"), ("", day, day))
 
 
 class TestJsonOutput(unittest.TestCase):
@@ -815,11 +821,8 @@ class TestJsonOutput(unittest.TestCase):
 
     def test_fields_match_the_csv_header(self):
         """Each object has the CSV's fields, in the CSV's order."""
-        label = findbig.creation_column()[0].lower()
         for record in self.json_records(self.tmp):
-            self.assertEqual(
-                list(record), ["path", "size_bytes", label, "modified"]
-            )
+            self.assertEqual(list(record), list(findbig.FIELDS))
 
     def test_lines_limit_the_records(self):
         """-n limits the number of objects."""
@@ -843,15 +846,16 @@ class TestJsonOutput(unittest.TestCase):
         path = "bad-\udcff-name"
         out = io.StringIO()
         with mock.patch.object(
-            findbig, "utc_times", return_value=(None, None)
+            findbig, "utc_times", return_value=(None, None, None)
         ):
             findbig.write_json([(path, 1)], out)
-        self.assertEqual(json.loads(out.getvalue())[0]["path"], path)
+        record = json.loads(out.getvalue())[0]
+        self.assertEqual(record["path"], path)
+        self.assertEqual(record["path_encoded"], "bad-%FF-name")
 
     def test_times_are_utc_timestamps(self):
         """The modified field is the file's mtime in UTC, to the second."""
         os.utime(self.big, (1_700_000_000.75, 1_700_000_000.75))
-        label = findbig.creation_column()[0].lower()
         record = next(
             record
             for record in self.json_records(self.tmp)
@@ -863,23 +867,23 @@ class TestJsonOutput(unittest.TestCase):
             modified,
             datetime(2023, 11, 14, 22, 13, 20, tzinfo=timezone.utc),
         )
-        self.assertIsNotNone(record[label])
+        self.assertIsNotNone(record["changed"])
 
     def test_unrecorded_or_unreadable_times_are_null(self):
         """A birth time of 0 or an entry lstat cannot read gives null."""
-        info = types.SimpleNamespace(st_birthtime=0, st_mtime=86400)
+        day = "1970-01-02T00:00:00+00:00"
+        info = types.SimpleNamespace(
+            st_birthtime=0, st_ctime=86400, st_mtime=86400
+        )
         with mock.patch.object(findbig.os, "lstat", return_value=info):
-            self.assertEqual(
-                findbig.utc_times("x", "st_birthtime"),
-                (None, "1970-01-02T00:00:00+00:00"),
-            )
+            self.assertEqual(findbig.utc_times("x"), (None, day, day))
         with mock.patch.object(
             findbig.os, "lstat", side_effect=FileNotFoundError
         ):
             out = io.StringIO()
             findbig.write_json([("x", 5)], out)
         record = json.loads(out.getvalue())[0]
-        self.assertEqual(list(record.values())[2:], [None, None])
+        self.assertEqual(list(record.values())[2:], [None, None, None])
 
 
 class TestReadme(unittest.TestCase):

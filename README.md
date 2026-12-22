@@ -70,8 +70,8 @@ Or download `findbig.py` and `SHA256SUMS` from a [release](https://github.com/cd
 * In the table, a path wider than the terminal keeps its start and its last component, with `...` in place of what is cut, so the file or directory it names stays readable. Nothing is cut when the output goes to a file or a pipe.
 * Ages are read from each entry itself, so a symbolic link shows its own ages, not its target's.
 * In the table, a backslash in a name is doubled, and every character that cannot be printed, such as a line break, an escape character, or a byte that is not valid 8-bit Unicode Transformation Format (UTF-8), is shown as a backslash escape (`\n`, `\x1b`, `\xff`), so a name cannot split a row or change the terminal's display. `--csv` and `--json` are for other tools and keep the name itself.
-* With `--csv`, which is off by default, the output is comma-separated values (CSV) instead of the table, for a spreadsheet or another tool: a header row, then one row per entry with the full path (never cut to the terminal's width), the size in whole bytes, and the creation (or change) and modification times as Coordinated Universal Time (UTC) timestamps in ISO 8601 form. The third column is named `created` or `changed` by the same rule as the table's second column, and a time that cannot be read or is not recorded is empty. A path holding a comma, a quote, or a line break is quoted, and a byte of a name that is not valid UTF-8 is written unchanged.
-* With `--json`, which is off by default and cannot be combined with `--csv`, the output is one JSON array of objects instead of the table, for `jq` or another tool: each object has the same fields as the CSV columns, with the same names (`path`, `size_bytes`, `created` or `changed`, and `modified`). The size is a whole number of bytes, and a time that cannot be read or is not recorded is `null`.
+* With `--csv`, which is off by default, the output is comma-separated values (CSV) instead of the table, for a spreadsheet or another tool: a header row, then one row per entry with the full path (never cut to the terminal's width), the size in whole bytes, and the creation, change, and modification times as Coordinated Universal Time (UTC) timestamps in ISO 8601 form. The columns are `path`, `size_bytes`, `created`, `changed`, and `modified` on every system; `created` is the birth time and is empty where the file system records none or Python does not report it, as on Linux, `changed` is the time the entry's inode last changed, and a time that cannot be read is empty. A path holding a comma, a quote, or a line break is quoted, and a byte of a name that is not valid UTF-8 is written unchanged.
+* With `--json`, which is off by default and cannot be combined with `--csv`, the output is one JSON array of objects instead of the table, for `jq` or another tool: each object has the same fields as the CSV columns, with the same names. The size is a whole number of bytes, and a time that cannot be read or is not recorded is `null`. A name that is not valid UTF-8 cannot be written in JSON as it is, so its object also has `path_encoded`, the path's bytes with every byte outside plain letters, digits, and `/_.-~` percent-encoded; other objects do not have that field.
 
 ## Example Usage
 
@@ -188,26 +188,26 @@ $ findbig.py --files --min-size 10M --exclude z
 
 ### CSV output
 
-This example ran on Linux, where the third column is `changed`, in a tree like the one above with a file whose name holds a comma.
+This example ran on Linux, where `created` is empty, in a tree like the one above with a file whose name holds a comma.
 
 ```
 $ findbig.py --csv
-path,size_bytes,changed,modified
-./,120586240,2026-11-14T22:23:38+00:00,2026-11-14T22:23:38+00:00
-./a,65011712,2026-11-14T22:23:38+00:00,2026-11-14T22:23:38+00:00
-./a/1,54525952,2026-11-14T22:23:38+00:00,2026-11-14T22:23:38+00:00
-./a/1/file1,54525952,2026-11-14T22:23:38+00:00,2026-11-14T22:23:38+00:00
-./b,45088768,2026-11-14T22:23:38+00:00,2026-11-14T22:23:38+00:00
-./b/2,45088768,2026-11-14T22:23:38+00:00,2026-11-14T22:23:38+00:00
-./b/2/file2,45088768,2026-11-14T22:23:38+00:00,2026-11-14T22:23:38+00:00
-./a/filea,10485760,2026-11-14T22:23:38+00:00,2026-11-14T22:23:38+00:00
-./c,10485760,2026-11-14T22:23:38+00:00,2026-11-14T22:23:38+00:00
-"./c/file, with a comma",10485760,2026-11-14T22:23:38+00:00,2026-11-14T22:23:38+00:00
+path,size_bytes,created,changed,modified
+./,120586240,,2026-12-22T21:13:44+00:00,2026-12-22T21:13:44+00:00
+./a,65011712,,2026-12-22T21:13:44+00:00,2026-12-22T21:13:44+00:00
+./a/1,54525952,,2026-12-22T21:13:44+00:00,2026-12-22T21:13:44+00:00
+./a/1/file1,54525952,,2026-12-22T21:13:44+00:00,2026-12-22T21:13:44+00:00
+./b,45088768,,2026-12-22T21:13:44+00:00,2026-12-22T21:13:44+00:00
+./b/2,45088768,,2026-12-22T21:13:44+00:00,2026-12-22T21:13:44+00:00
+./b/2/file2,45088768,,2026-12-22T21:13:44+00:00,2026-12-22T21:13:44+00:00
+./a/filea,10485760,,2026-12-22T21:13:44+00:00,2026-12-22T21:13:44+00:00
+./c,10485760,,2026-12-22T21:13:44+00:00,2026-12-22T21:13:44+00:00
+"./c/file, with a comma",10485760,,2026-12-22T21:13:44+00:00,2026-12-22T21:13:44+00:00
 ```
 
 ### JSON output
 
-This example ran on Linux, where the creation field is `changed`, in the tree above.
+This example ran on Linux, where `created` is `null`, in the tree of the default example.
 
 ```
 $ findbig.py --json -n 3
@@ -215,20 +215,23 @@ $ findbig.py --json -n 3
   {
     "path": "./",
     "size_bytes": 167772160,
-    "changed": "2026-11-15T00:53:52+00:00",
-    "modified": "2026-11-15T00:53:52+00:00"
+    "created": null,
+    "changed": "2026-12-22T21:13:44+00:00",
+    "modified": "2026-12-22T21:13:44+00:00"
   },
   {
     "path": "./a",
     "size_bytes": 98566144,
-    "changed": "2026-11-15T00:53:52+00:00",
-    "modified": "2026-11-15T00:53:52+00:00"
+    "created": null,
+    "changed": "2026-12-22T21:13:44+00:00",
+    "modified": "2026-12-22T21:13:44+00:00"
   },
   {
     "path": "./a/1",
     "size_bytes": 88080384,
-    "changed": "2026-11-15T00:53:52+00:00",
-    "modified": "2026-11-15T00:53:52+00:00"
+    "created": null,
+    "changed": "2026-12-22T21:13:44+00:00",
+    "modified": "2026-12-22T21:13:44+00:00"
   }
 ]
 ```
