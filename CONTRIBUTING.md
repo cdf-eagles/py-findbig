@@ -15,24 +15,17 @@ The hooks run black, isort, flake8, pylint, actionlint, the secret checks, and t
 
 ## Where tool versions live
 
-* Python tools (pre-commit, pylint, yamllint, check-jsonschema, shellcheck-py): `ci/requirements.txt`, exact `==` pins.
-* Pre-commit hooks: the `rev:` of each hook in `.pre-commit-config.yaml`; run `pre-commit autoupdate` to refresh them.
-* gitleaks in CI: `GITLEAKS_VERSION` and `GITLEAKS_SHA256` in `.github/workflows/ci.yaml`.
-* nFPM: `NFPM_VERSION` and `NFPM_SHA256` in `.github/workflows/packages.yaml`, from the release's `checksums.txt`.
-* Package test images: the `FROM` line of each `packaging/test/*/Dockerfile`.
-* The FreeBSD release the package is built and tested on: `FREEBSD_RELEASE` in `.github/workflows/packages.yaml`, raised by hand.
-
-Dependabot opens weekly pull requests for the Python tools, the hooks, the test images, and the actions; the weekly Tool drift job opens an issue for gitleaks and nFPM.
+The README's [Tool versions](README.md#tool-versions) section lists every pin, the file that holds it, and what updates it.
 
 ## Branches and releases
 
 * Work goes to `main` only through squash-merged pull requests. The branch prefix decides the next release's version bump: `major/` (major), `feat/` (minor), `fix/` (patch); `build/`, `ignore/`, and Dependabot's branches do not bump and ship with the next release.
-* Cutting a release (see the README's Releases section):
+* Cutting a release, step by step; the README's [Releases](README.md#releases) section says what the workflow does at each step, and names its GitHub Apps and secrets:
   * `scripts/next-version.sh` proposes the next version and prints the tag commands; it needs the GitHub CLI (`gh`) to read the squash-merged pull requests.
   * If `__version__` in `findbig.py` differs from the proposal, a `build/` pull request raises it first, with its changelog lines.
   * Tag the proposal's release candidate with the signed `git tag -s vX.Y.Z-rc.N` command it prints, on that `main` commit, and push the tag. The Release workflow refuses a tag that is not annotated, not verified-signed, not on `main`, or does not match `__version__` (`scripts/check-release-version.sh`).
-  * After checking the pre-release's `findbig.py`, push the signed `vX.Y.Z` tag on the same commit; the workflow republishes the release candidate's own files.
-* A final release also opens a pull request on the Homebrew tap (`scripts/update-homebrew-formula.sh`), through a GitHub App installed only on `homebrew-tap` with Contents and Pull requests read and write. Its client ID is the `HOMEBREW_TAP_APP_CLIENT_ID` repository variable and its private key the `HOMEBREW_TAP_APP_PRIVATE_KEY` repository secret. Merge that pull request once the tap's CI passes.
+  * Check the pre-release's `findbig.py` and its four packages (`.deb`, `.rpm`, `.apk`, and FreeBSD `.pkg`), then push the signed `vX.Y.Z` tag on the same commit; the workflow republishes the release candidate's own files.
+  * The final release opens two pull requests: one on [homebrew-tap](https://github.com/cdf-eagles/homebrew-tap) for the formula, and one on [packages](https://github.com/cdf-eagles/packages) for the four packages. Merge each once its own continuous integration (CI) passes; until then Homebrew and the package repository do not offer the release.
 * The release scripts are POSIX `sh`, shellcheck-clean, and run on macOS and Linux; their tests are in `tests/test_release_scripts.py`.
 
 ## Packages
