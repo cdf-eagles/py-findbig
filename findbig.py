@@ -203,6 +203,52 @@ def on_device(entry, device):
         return True
 
 
+def identity(info):
+    """
+    Return what a directory's stat result shows alike at every path that
+    leads to it. The change time tells apart two volumes' top directories
+    that share a device and an inode number.
+    """
+    return info.st_dev, info.st_ino, info.st_ctime_ns
+
+
+def identities(path):
+    """Return a set of the path's identity; empty when it cannot be read."""
+    try:
+        return {identity(os.stat(path))}
+    except OSError:
+        return set()
+
+
+def first_sight(entry, seen):
+    """
+    Return True unless the directory entry is one already in seen, and add
+    it; also True if it cannot be read.
+    """
+    try:
+        key = identity(entry.stat(follow_symlinks=False))
+    except OSError:
+        return True
+    if key in seen:
+        return False
+    seen.add(key)
+    return True
+
+
+def covered(path, device, seen):
+    """
+    Yield each entry of the directory path that a walk covers, with whether
+    it is a directory: every entry on device but a directory in seen.
+    """
+    with os.scandir(path) as entries:
+        for entry in entries:
+            if not on_device(entry, device):
+                continue
+            directory = is_directory(entry)
+            if not directory or first_sight(entry, seen):
+                yield entry, directory
+
+
 def walk(top, options=None):
     """
     Return a Walk: the size in bytes of top and of every file and directory
@@ -210,39 +256,39 @@ def walk(top, options=None):
     is the total of the files below it. Symbolic links count as 0 bytes and
     are not followed, and an entry that vanishes or cannot be read counts as
     0 bytes; a directory that vanishes is not one that could not be read.
-    With options.one_file_system, an entry on another file system than top's
-    is neither walked, counted, nor listed.
+    A directory that several paths lead to is walked, counted, and listed
+    once, at the path nearest to top. With options.one_file_system, an entry
+    on another file system than top's is neither walked, counted, nor listed.
     """
     options = options or Options()
     device = device_of(top) if options.one_file_system else None
     sizes = {}
     unreadable = []
     subdirectories = {}
-    pending = [top]
+    seen = identities(top)
+    # First in, first out, so the path nearest to top is met first
+    pending = collections.deque([top])
     while pending:
-        path = pending.pop()
+        path = pending.popleft()
         # Placed before its entries so a directory sorts ahead of a tie
         sizes[path] = 0
         found = []
         total = 0
         try:
-            with os.scandir(path) as entries:
-                for entry in entries:
-                    if not on_device(entry, device):
-                        continue
-                    if is_directory(entry):
-                        found.append(entry.path)
-                    else:
-                        size = entry_size(entry)
-                        sizes[entry.path] = size
-                        total += size
+            for entry, directory in covered(path, device, seen):
+                if directory:
+                    found.append(entry.path)
+                else:
+                    size = entry_size(entry)
+                    sizes[entry.path] = size
+                    total += size
         except FileNotFoundError:
             pass
         except OSError:
             unreadable.append(path)
         sizes[path] = total
         subdirectories[path] = found
-        pending.extend(reversed(found))
+        pending.extend(found)
 
     # A directory is listed before everything under it, so reversed order
     # totals every subdirectory before its parent.

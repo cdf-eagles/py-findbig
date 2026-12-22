@@ -9,6 +9,7 @@
   - A run whose reader closes the output early, such as `findbig | head`, ends quietly with exit status 1, and an interrupted run ends with exit status 130; both used to end in a Python traceback. Fixes issue #68; found internally from backlog item 814.
   - `__version__` is 0.7.1 for the v0.7.1 release, which ships the six fixes above; the README's package file names and help text follow it.
   - A `-x` (`--one-file-system`) option, off by default, neither walks, counts, nor lists a file or directory on another file system than the search path's own, as `du -x` does, so `findbig -x /` leaves out `/proc` and network mounts. Closes issue #70; found internally from backlog item 816.
+  - A directory that several paths lead to, such as `/Users` and `/System/Volumes/Data/Users` on macOS or a Linux bind mount, is counted and listed once, at the path nearest to the search path, where it was counted once for each path. Entries of equal size can be listed in another order than before. Fixes issue #81; found internally from backlog item 840.
 - 2026-12-21
   - The `Packages` workflow reads the committed `.apk` public key's details into a variable before it checks for 4096 bits, instead of piping them through `head` and `grep -q`, which can close the pipe early and fail the step at random; shellcheck 0.12.0 refuses the old form. Found internally from backlog item 809.
 - 2026-12-17

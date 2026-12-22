@@ -487,6 +487,69 @@ class TestOneFileSystem(unittest.TestCase):
         self.assertEqual(sizes[self.other], 4096)
 
 
+class TestTwoPathsToOneDirectory(unittest.TestCase):
+    """A directory that more than one path leads to."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def add_file(self, *parts):
+        """Create a 1024-byte file under the tree; return its directory."""
+        path = os.path.join(self.tmp, *parts)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        write_file(path, 1024)
+        return os.path.dirname(path)
+
+    def sizes_with_same_directory(self, first, second):
+        """Walk the tree as if first and second were one directory."""
+        real = findbig.identity
+        known = real(os.stat(first))
+        twin = real(os.stat(second))
+
+        def identity(info):
+            found = real(info)
+            return known if found == twin else found
+
+        with mock.patch.object(findbig, "identity", identity):
+            return findbig.walk(self.tmp).sizes
+
+    def test_counted_once_at_the_nearest_path(self):
+        """The nearest path is kept whichever name the walk meets first."""
+        near = self.add_file("m", "file")
+        for name in ("a", "z"):
+            with self.subTest(name=name):
+                far = self.add_file(name, "data", "m", "file")
+                sizes = self.sizes_with_same_directory(near, far)
+                self.assertEqual(sizes[self.tmp], 1024)
+                self.assertEqual(sizes[near], 1024)
+                self.assertEqual(sizes[os.path.dirname(far)], 0)
+                self.assertNotIn(far, sizes)
+                self.assertNotIn(os.path.join(far, "file"), sizes)
+                shutil.rmtree(os.path.join(self.tmp, name))
+
+    def test_search_path_inside_itself_is_left_out(self):
+        """The search path is not walked again at a path below it."""
+        inner = self.add_file("inner", "file")
+        sizes = self.sizes_with_same_directory(self.tmp, inner)
+        self.assertEqual(sizes, {self.tmp: 0})
+
+    def test_different_directories_are_kept_apart(self):
+        """Two directories are one only when all three numbers match."""
+        fields = {"st_dev": 1, "st_ino": 2, "st_ctime_ns": 3}
+        same = findbig.identity(types.SimpleNamespace(**fields))
+        for field in fields:
+            other = types.SimpleNamespace(**{**fields, field: 9})
+            self.assertNotEqual(findbig.identity(other), same)
+
+    def test_entry_that_cannot_be_read_is_kept(self):
+        """An entry without a readable identity is never left out."""
+        entry = mock.Mock()
+        entry.stat.side_effect = OSError
+        self.assertTrue(findbig.first_sight(entry, set()))
+        self.assertTrue(findbig.first_sight(entry, set()))
+
+
 class TestEarlyEnd(unittest.TestCase):
     """A reader that closes early, and an interrupt."""
 
