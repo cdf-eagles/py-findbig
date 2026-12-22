@@ -398,18 +398,23 @@ def print_table(rows):
 
 
 def utc_timestamp(seconds):
-    """Return a time in seconds since the epoch as ISO 8601 text in UTC."""
-    return datetime.fromtimestamp(seconds, timezone.utc).isoformat(
-        timespec="seconds"
-    )
+    """
+    Return a time in seconds since the epoch as ISO 8601 text in UTC; None
+    when it is outside the years 1 to 9999.
+    """
+    try:
+        moment = datetime.fromtimestamp(seconds, timezone.utc)
+    except (OSError, OverflowError, ValueError):
+        return None
+    return moment.isoformat(timespec="seconds")
 
 
 def utc_times(path):
     """
     Return the creation, change, and modification times of path as UTC
     timestamps, read from the entry itself with one lstat: None for all
-    three when it cannot be read, and for a creation or change time that is
-    not recorded.
+    three when it cannot be read, for a creation or change time that is not
+    recorded, and for a time outside the years 1 to 9999.
     """
     try:
         info = os.lstat(path)

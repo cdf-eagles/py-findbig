@@ -111,7 +111,7 @@ The columns are named
 .Ql changed ,
 and
 .Ql modified ;
-a time that cannot be read or is not recorded is empty, as
+a time that cannot be read, is not recorded, or lies outside the years 1 to 9999 is empty, as
 .Ql created
 is where Python reports no birth time, as on Linux.
 A byte of a path that is not valid UTF-8 is written unchanged.
@@ -119,7 +119,7 @@ A byte of a path that is not valid UTF-8 is written unchanged.
 With
 .Fl -json ,
 the output is one array of objects with the same fields and names as the CSV columns.
-The size is a whole number of bytes, and a time that cannot be read or is not recorded is
+The size is a whole number of bytes, and a time that is empty in the CSV is
 .Ql null .
 A path that is not valid UTF-8 also has its bytes, percent-encoded, in the field
 .Ql path_encoded .

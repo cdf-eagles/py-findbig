@@ -1,6 +1,7 @@
 """Unit tests for the fields findbig.py's --csv and --json have in common."""
 
 import csv
+import datetime
 import io
 import json
 import os
@@ -62,6 +63,53 @@ class TestStableFields(unittest.TestCase):
                 findbig.os, "lstat", return_value=info
             ):
                 self.assertEqual(findbig.utc_times("x"), (None, None, DAY))
+
+    def test_time_outside_the_calendar_is_null(self):
+        """A time before the year 1 or after the year 9999 is None."""
+        last = datetime.datetime(
+            9999, 12, 31, 23, 59, 59, tzinfo=datetime.timezone.utc
+        )
+        self.assertEqual(
+            findbig.utc_timestamp(last.timestamp()),
+            "9999-12-31T23:59:59+00:00",
+        )
+        self.assertEqual(
+            findbig.utc_timestamp(-86400), "1969-12-31T00:00:00+00:00"
+        )
+        beyond = last.timestamp() + 1
+        for seconds in (beyond, -(10**11), 10**17, 10**20, -(10**20)):
+            with self.subTest(seconds=seconds):
+                self.assertIsNone(findbig.utc_timestamp(seconds))
+
+    def test_far_time_does_not_stop_the_listing(self):
+        """Every entry is listed beside one dated after the year 9999."""
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        far = os.path.join(tmp, "far")
+        for path in (far, os.path.join(tmp, "near")):
+            with open(path, "wb"):
+                pass
+        lstat = os.lstat
+
+        def dated(path, **options):
+            info = lstat(path, **options)
+            return types.SimpleNamespace(
+                st_ctime=info.st_ctime,
+                st_mtime=300_000_000_000 if path == far else info.st_mtime,
+            )
+
+        with mock.patch.object(findbig.os, "lstat", dated):
+            code, out, err = run_main(["--json", tmp])
+            self.assertEqual((code, err), (0, ""))
+            modified = {r["path"]: r["modified"] for r in json.loads(out)}
+            code, out, err = run_main(["--csv", tmp])
+            self.assertEqual((code, err), (0, ""))
+        self.assertEqual(len(modified), 3)
+        self.assertEqual([p for p, m in modified.items() if m is None], [far])
+        rows = {row[0]: row for row in csv.reader(io.StringIO(out))}
+        self.assertEqual(len(rows), 4)
+        self.assertEqual(rows[far][4], "")
+        self.assertNotEqual(rows[far][3], "")
 
 
 class TestPathEncoded(unittest.TestCase):
