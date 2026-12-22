@@ -57,6 +57,8 @@ Or download `findbig.py` and `SHA256SUMS` from a [release](https://github.com/cd
 * Sizes are apparent sizes (the bytes in each file), shown in bytes, then kilobytes (K), megabytes (M), gigabytes (G), or terabytes (T) of 1024 each. They are not what `du` shows: `du` counts disk blocks by default, and counts each directory's own size and each hard-linked file once.
 * Symbolic links are listed but not followed, and count as 0 bytes. The search path itself may be a symbolic link to a directory.
 * A file or directory that vanishes during the walk, or a directory that cannot be read, counts as 0 bytes, and an age that cannot be read shows as `-`.
+* When a directory could not be read, the totals above it are too low, so after the output one line on standard error says how many there were, and the exit status is 1 instead of 0. A directory that only vanished during the walk is not reported.
+* A time more than a second in the future shows as `future` in the table.
 * The second column is the time since the entry was created, labelled `Created`, on systems that record a birth time, such as macOS and FreeBSD; a file system that records none shows `-`. Elsewhere, such as on Linux, it is the time since the entry's inode last changed, labelled `Changed`.
 * Ages are read from each entry itself, so a symbolic link shows its own ages, not its target's.
 * In the table, a backslash in a name is doubled, and every character that cannot be printed, such as a line break, an escape character, or a byte that is not valid 8-bit Unicode Transformation Format (UTF-8), is shown as a backslash escape (`\n`, `\x1b`, `\xff`), so a name cannot split a row or change the terminal's display. `--csv` and `--json` are for other tools and keep the name itself.

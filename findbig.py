@@ -12,6 +12,7 @@ comma-separated values, or as JSON
 """
 
 import argparse
+import collections
 import csv
 import heapq
 import json
@@ -34,6 +35,10 @@ MINUTE = 60
 HOUR = 60 * MINUTE
 DAY = 24 * HOUR
 YEAR = 365 * DAY
+# A time less than this many seconds ahead is shown as an age of 0
+FUTURE_SLACK = 1
+
+Walk = collections.namedtuple("Walk", "sizes unreadable")
 
 
 def human_size(size):
@@ -53,7 +58,13 @@ def human_size(size):
 
 
 def format_age(seconds):
-    """Return an age in seconds in the largest unit up to years."""
+    """
+    Return an age in seconds in the largest unit up to years; "future" for
+    a time more than FUTURE_SLACK seconds ahead.
+    """
+    if seconds < -FUTURE_SLACK:
+        return "future"
+    seconds = max(seconds, 0)
     if seconds <= MINUTE:
         return f"{seconds:.2f} (sec)"
     for limit, unit_seconds, unit in (
@@ -133,14 +144,16 @@ def is_directory(entry):
         return False
 
 
-def walk_sizes(top):
+def walk(top):
     """
-    Return the size in bytes of top and of every file and directory under it.
-    A directory's size is the total of the files below it. Symbolic links
-    count as 0 bytes and are not followed, and an entry that vanishes or
-    cannot be read counts as 0 bytes.
+    Return a Walk: the size in bytes of top and of every file and directory
+    under it, and the directories that could not be read. A directory's size
+    is the total of the files below it. Symbolic links count as 0 bytes and
+    are not followed, and an entry that vanishes or cannot be read counts as
+    0 bytes; a directory that vanishes is not one that could not be read.
     """
     sizes = {}
+    unreadable = []
     subdirectories = {}
     pending = [top]
     while pending:
@@ -158,8 +171,10 @@ def walk_sizes(top):
                         size = entry_size(entry)
                         sizes[entry.path] = size
                         total += size
-        except OSError:
+        except FileNotFoundError:
             pass
+        except OSError:
+            unreadable.append(path)
         sizes[path] = total
         subdirectories[path] = found
         pending.extend(reversed(found))
@@ -168,7 +183,12 @@ def walk_sizes(top):
     # totals every subdirectory before its parent.
     for path in reversed(list(subdirectories)):
         sizes[path] += sum(sizes[sub] for sub in subdirectories[path])
-    return sizes
+    return Walk(sizes, unreadable)
+
+
+def walk_sizes(top):
+    """Return only the sizes of walk(top)."""
+    return walk(top).sizes
 
 
 def largest(sizes, count):
@@ -282,9 +302,11 @@ def findbig(search_path, rows_to_print, csv_output=False, json_output=False):
     """
     Walk search_path and print its largest files and directories, as a table,
     as comma-separated values when csv_output is true, or as JSON when
-    json_output is true.
+    json_output is true. Return the number of directories that could not be
+    read.
     """
-    rows = largest(walk_sizes(search_path), rows_to_print)
+    found = walk(search_path)
+    rows = largest(found.sizes, rows_to_print)
     if csv_output:
         write_names_as_bytes()
         write_csv(rows)
@@ -292,6 +314,17 @@ def findbig(search_path, rows_to_print, csv_output=False, json_output=False):
         write_json(rows)
     else:
         print_table(rows)
+    return len(found.unreadable)
+
+
+def report_unreadable(count):
+    """Tell standard error how many directories could not be read."""
+    noun = "directory" if count == 1 else "directories"
+    print(
+        f"{os.path.basename(sys.argv[0])}: {count} {noun} could not be read, "
+        "so the totals are incomplete",
+        file=sys.stderr,
+    )
 
 
 def existing_directory(path):
@@ -373,12 +406,15 @@ def parse_args(argv=None):
 def main(argv=None):
     """main function execution"""
     args = parse_args(argv)
-    findbig(
+    unreadable = findbig(
         args.search_path,
         args.lines_to_print,
         args.csv_output,
         args.json_output,
     )
+    if unreadable:
+        report_unreadable(unreadable)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
