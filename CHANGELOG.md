@@ -1,5 +1,7 @@
 # Changelog
 
+- 2026-12-21
+  - The `Packages` workflow reads the committed `.apk` public key's details into a variable before it checks for 4096 bits, instead of piping them through `head` and `grep -q`, which can close the pipe early and fail the step at random; shellcheck 0.12.0 refuses the old form. Found internally from backlog item 809.
 - 2026-12-17
   - A final release's pull request on the package repository, `packages`, also adds the FreeBSD package (`findbig-<version>.pkg`), which `packages` now serves from a signed FreeBSD pkg repository, so `pkg install findbig` works and `pkg upgrade` offers each new release; the README's Installation section gives the setup. Found internally from backlog item 782.
 - 2026-12-06
