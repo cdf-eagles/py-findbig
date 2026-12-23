@@ -886,17 +886,17 @@ class TestJsonOutput(unittest.TestCase):
         self.assertEqual(list(record.values())[2:], [None, None, None])
 
 
-class TestReadme(unittest.TestCase):
-    """The README's help block."""
+class TestUsageDocument(unittest.TestCase):
+    """The help block in docs/usage.md."""
 
     @unittest.skipUnless(
         sys.version_info >= (3, 13),
         "argparse lays out options this way from Python 3.13",
     )
     def test_help_block_matches_help(self):
-        """The README's findbig.py -h block is the 80x24 --help output."""
-        readme = os.path.join(os.path.dirname(__file__), "..", "README.md")
-        with open(readme, encoding="utf-8") as stream:
+        """The findbig.py -h block is the 80x24 --help output."""
+        docs = os.path.join(os.path.dirname(__file__), "..", "docs")
+        with open(os.path.join(docs, "usage.md"), encoding="utf-8") as stream:
             text = stream.read()
         block = re.search(r"\$ findbig\.py -h\n(.*?)```", text, re.DOTALL)
         self.assertIsNotNone(block)
