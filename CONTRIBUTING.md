@@ -1,35 +1,86 @@
 # Contributing
 
-## Local setup (macOS)
+Pull requests are squash merged into `main`. The branch prefix sets the [next version](RELEASES.md#versions).
 
-* Create a virtual environment with the pinned tools, and install the Git hooks
-  * `python3 -m venv .venv`
-  * `.venv/bin/pip install -r ci/requirements.txt`
-  * `PATH="$PWD/.venv/bin:$PATH" pre-commit install`
-* Run every check over all files
-  * `PATH="$PWD/.venv/bin:$PATH" pre-commit run --all-files`
-  * `PATH="$PWD/.venv/bin:$PATH" yamllint --strict .`
-  * `python3 -m unittest discover -s tests -t .`
+## Set up
 
-The hooks run black, isort, flake8, pylint, actionlint, the secret checks, and the GitHub workflow and Dependabot schema checks. A `pre-push` hook also runs gitleaks over the commits being pushed, so install gitleaks locally (`brew install gitleaks`).
+```sh
+python3 -m venv .venv
+.venv/bin/pip install -r ci/requirements.txt
+PATH="$PWD/.venv/bin:$PATH" pre-commit install
+```
 
-## Where tool versions live
+This also installs a `pre-push` hook that runs gitleaks over the commits being pushed.
 
-The README's [Tool versions](README.md#tool-versions) section lists every pin, the file that holds it, and what updates it.
+## Checks
 
-## Branches and releases
+```sh
+export PATH="$PWD/.venv/bin:$PATH"
+pre-commit run --all-files
+yamllint --strict .
+shellcheck -s sh scripts/*.sh packaging/*.sh packaging/freebsd/build-pkg.sh packaging/test/check-installed.sh
+python3 -m unittest discover -s tests -t .
+```
 
-* Work goes to `main` only through squash-merged pull requests. The branch prefix decides the next release's version bump: `major/` (major), `feat/` (minor), `fix/` (patch); `build/`, `ignore/`, and Dependabot's branches do not bump and ship with the next release.
-* Cutting a release, step by step; the README's [Releases](README.md#releases) section says what the workflow does at each step, and names its GitHub Apps and secrets:
-  * `scripts/next-version.sh` proposes the next version and prints the tag commands; it needs the GitHub CLI (`gh`) to read the squash-merged pull requests.
-  * If `__version__` in `findbig.py` differs from the proposal, a `build/` pull request raises it first, with its changelog lines.
-  * Tag the proposal's release candidate with the signed `git tag -s vX.Y.Z-rc.N` command it prints, on that `main` commit, and push the tag. The Release workflow refuses a tag that is not annotated, not verified-signed, not on `main`, or does not match `__version__` (`scripts/check-release-version.sh`).
-  * Check the pre-release's `findbig.py` and its four packages (`.deb`, `.rpm`, `.apk`, and FreeBSD `.pkg`), then push the signed `vX.Y.Z` tag on the same commit; the workflow republishes the release candidate's own files.
-  * The final release opens two pull requests: one on [homebrew-tap](https://github.com/cdf-eagles/homebrew-tap) for the formula, and one on [packages](https://github.com/cdf-eagles/packages) for the four packages. Merge each once its own continuous integration (CI) passes; until then Homebrew and the package repository do not offer the release.
-* The release scripts are POSIX `sh`, shellcheck-clean, and run on macOS and Linux; their tests are in `tests/test_release_scripts.py`.
+* The tests need only the Python standard library and `git`.
+* After changing an option, update the [manual page](docs/findbig.1) and the help block in [docs/usage.md](docs/usage.md). Tests compare both with the code; the help block's test is skipped before Python 3.13.
+* Keep the release scripts in portable `sh`: they run on macOS and Linux.
 
-## Packages
+## Build the packages
 
-* `packaging/` builds the `.deb`, `.rpm`, and `.apk` (nFPM) and the FreeBSD package; `docs/findbig.1` is the manual page every package installs. A unit test fails when an option is missing from the page or the page names one the script lacks.
-* The `.apk` is signed with the `APK_SIGNING_KEY` repository secret, whose public half is `packaging/alpine/py-findbig.rsa.pub`, and the `.rpm` with the `PACKAGES_SIGNING_KEY` secret, an OpenPGP key whose public half is `packaging/packages-signing.asc`; a release fails when either does not match. Pull request runs sign with keys made for the run.
-* To build the Linux packages locally, put `nfpm` on `PATH`, an RSA key at `build/apk-signing.rsa` (`openssl genrsa -out build/apk-signing.rsa 2048`), and an unencrypted OpenPGP secret key at `build/rpm-signing.asc` (`gpg --batch --passphrase '' --quick-generate-key "test <noreply@github.com>" ed25519 sign 1d`, then `gpg --armor --export-secret-keys > build/rpm-signing.asc`), then run `sh packaging/build-linux-packages.sh "$(python3 findbig.py --version | sed 's/.* v//')" findbig.py dist`. With Docker, `sh packaging/test-linux-packages.sh <version> dist <apk public key> <rpm public key>` installs and runs them.
+`packaging/` builds the `.deb`, `.rpm`, and `.apk` with nFPM. With `nfpm` on `PATH`, build them with throwaway signing keys, then install and run each one with Docker:
+
+```sh
+mkdir -p build
+openssl genrsa -out build/apk-signing.rsa 2048
+openssl pkey -in build/apk-signing.rsa -pubout -out build/apk-signing.rsa.pub
+export GNUPGHOME="$(mktemp -d)"
+gpg --batch --passphrase '' --quick-generate-key "test <noreply@github.com>" ed25519 sign 1d
+gpg --batch --armor --export-secret-keys > build/rpm-signing.asc
+gpg --batch --armor --export > build/rpm-signing.pub.asc
+unset GNUPGHOME
+version=$(python3 findbig.py --version | sed 's/.* v//')
+sh packaging/build-linux-packages.sh "$version" findbig.py dist
+sh packaging/test-linux-packages.sh "$version" dist build/apk-signing.rsa.pub build/rpm-signing.pub.asc
+```
+
+**Set the temporary `GNUPGHOME` first**: without it, `gpg` exports your own secret keys.
+
+On FreeBSD, `sh packaging/freebsd/build-pkg.sh <version> findbig.py <output directory>` builds the FreeBSD package.
+
+## Continuous integration
+
+The continuous integration (CI) workflow, `.github/workflows/ci.yaml`, runs on pull requests to `main`, pushes to `main`, and weekly:
+
+| Job | Does |
+|---|---|
+| Lint | shellcheck, yamllint, and the pre-commit hooks |
+| Secret scan | gitleaks over the checked-out commit's history |
+| Test | The unit tests |
+| Snyk | Fails on a high or critical issue in `ci/requirements.txt`, a scan error, or a missing `SNYK_TOKEN` |
+| SonarCloud | Sends the analysis and test coverage, and fails when the quality gate does, which includes 80 percent coverage of new code. Runs on pushes to `main` and on this repository's own pull requests |
+| Packages / Linux | Builds the `.deb`, `.rpm`, and `.apk`, then installs, removes, reinstalls, and runs each as `nobody` on Debian 13, AlmaLinux 10, and Alpine Linux. Checks the `.rpm` signature |
+| Packages / FreeBSD | Lints the manual page, then builds, installs, runs, and removes the package in a FreeBSD virtual machine |
+| Tool drift | Weekly; opens an issue when a pinned tool has a newer release |
+
+### Tool versions
+
+Dependabot opens its pull requests weekly. After a Tool drift issue, raise the pin by hand.
+
+| Tools | Pinned in | Updated by |
+|---|---|---|
+| Python tools | `ci/requirements.txt` | Dependabot |
+| Pre-commit hooks | `rev:` in `.pre-commit-config.yaml` | Dependabot |
+| GitHub Actions | `uses:` in `.github/workflows/` | Dependabot |
+| Package test images | `FROM` in `packaging/test/*/Dockerfile` | Dependabot |
+| gitleaks | `GITLEAKS_VERSION` and `GITLEAKS_SHA256` in `ci.yaml` | Hand, after Tool drift |
+| Snyk command-line tool | `SNYK_VERSION` and `SNYK_SHA256` in `ci.yaml` | Hand, after Tool drift |
+| nFPM | `NFPM_VERSION` and `NFPM_SHA256` in `packages.yaml`, from the release's `checksums.txt` | Hand, after Tool drift |
+| Python, its end of life included | `PYTHON_VERSION` in `ci.yaml`, `packages.yaml`, and `release.yaml`, the same in all three | Hand, after Tool drift |
+| FreeBSD release for the package | `FREEBSD_RELEASE` in `packages.yaml` | Hand; Tool drift does not watch it |
+
+### Secrets
+
+* `SNYK_TOKEN` is both an Actions and a Dependabot secret, because Dependabot's pull requests cannot read Actions secrets.
+* `AWS_SONARCLOUD_ROLE_ARN` is the Amazon Resource Name (ARN) of an Amazon Web Services (AWS) role. The SonarCloud job assumes it with the run's OpenID Connect (OIDC) token and reads the SonarCloud token from Systems Manager Parameter Store. Dependabot and fork pull requests get no OIDC token and skip the job; `main` is analyzed after their merge.
+* [RELEASES.md](RELEASES.md#secrets-and-variables) lists the release secrets. Pull requests sign packages with keys made for the run.
