@@ -59,7 +59,7 @@ The continuous integration (CI) workflow, `.github/workflows/ci.yaml`, runs on p
 | Test | The unit tests |
 | Snyk | Fails on a high or critical issue in `ci/requirements.txt`, a scan error, or a missing `SNYK_TOKEN` |
 | SonarCloud | Sends the analysis and test coverage, and fails when the quality gate does, which includes 80 percent coverage of new code. Runs on pushes to `main` and on this repository's own pull requests |
-| Packages / Linux | Builds the `.deb`, `.rpm`, and `.apk`, then installs, removes, reinstalls, and runs each as `nobody` on Debian 13, AlmaLinux 10, and Alpine Linux. Checks the `.rpm` signature |
+| Packages / Linux | Builds the `.deb`, `.rpm`, and `.apk`, then installs, removes, reinstalls, and runs each as `nobody` on Debian 13, AlmaLinux 9 and 10, and Alpine Linux. Checks the `.rpm` signature |
 | Packages / FreeBSD | Lints the manual page, then builds, installs, runs, and removes the package in a FreeBSD virtual machine |
 | Tool drift | Weekly; opens an issue when a pinned tool has a newer release |
 
@@ -72,7 +72,7 @@ Dependabot opens its pull requests weekly. After a Tool drift issue, raise the p
 | Python tools | `ci/requirements.txt` | Dependabot |
 | Pre-commit hooks | `rev:` in `.pre-commit-config.yaml` | Dependabot |
 | GitHub Actions | `uses:` in `.github/workflows/` | Dependabot |
-| Package test images | `FROM` in `packaging/test/*/Dockerfile` | Dependabot |
+| Package test images | `FROM` in `packaging/test/*/Dockerfile` | Dependabot; `almalinux9` gets minor releases only |
 | gitleaks | `GITLEAKS_VERSION` and `GITLEAKS_SHA256` in `ci.yaml` | Hand, after Tool drift |
 | Snyk command-line tool | `SNYK_VERSION` and `SNYK_SHA256` in `ci.yaml` | Hand, after Tool drift |
 | nFPM | `NFPM_VERSION` and `NFPM_SHA256` in `packages.yaml`, from the release's `checksums.txt` | Hand, after Tool drift |
