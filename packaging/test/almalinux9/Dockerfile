@@ -1,4 +1,4 @@
-FROM almalinux:10.3
+FROM almalinux:9.9
 ARG VERSION
 ARG PKGDIR=dist
 ARG APK_PUBKEY

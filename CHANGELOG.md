@@ -3,6 +3,8 @@
 - 2026-12-23
   - The README is shortened to what `findbig` is and how to install and use it. Reference detail moves to `docs/usage.md`, the continuous integration (CI) jobs, tool versions, and secrets to `CONTRIBUTING.md`, and the release process to `RELEASES.md`; the test of the help block reads `docs/usage.md`. Found internally from backlog item 847.
   - The README shows badges for the Release workflow, CodeQL, test coverage, the latest release, and the license, and no longer the fixed "main: stable" one. Found internally from backlog item 847.
+  - The `Packages` job tests the `.rpm` on AlmaLinux 9 again. A grouped Dependabot update had raised that test's image to AlmaLinux 10, so AlmaLinux 10 was tested twice; the image is AlmaLinux 9.9 now, and Dependabot raises it to minor releases only. Found internally from backlog item 848.
+  - `yamllint --strict .` passes in a clone that holds the `.venv` that `CONTRIBUTING.md` creates, because yamllint skips what `.gitignore` lists. Found internally from backlog item 848.
 - 2026-12-22
   - The table shows a backslash doubled and every character of a name that cannot be printed, such as a line break or an escape character, as a backslash escape, where it wrote them to the terminal as they were; a file name can no longer split a row or send the terminal an escape sequence. Fixes issue #66; found internally from backlog item 812.
   - A name that is not valid 8-bit Unicode Transformation Format (UTF-8) no longer stops the table or `--csv` with a `UnicodeEncodeError` when standard output is UTF-8: the table shows each such byte as a backslash escape, and `--csv` writes it unchanged. Fixes issue #65; found internally from backlog item 811.
