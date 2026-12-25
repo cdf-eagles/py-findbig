@@ -1,5 +1,8 @@
 # Changelog
 
+- 2026-12-25
+  - Every job runs on GitHub's Ubuntu 26.04 image instead of Ubuntu 24.04, and the Tool drift call moves to v1.1.3, which does too. `.github/actionlint.yaml` declares the `ubuntu-26.04` label, which actionlint v1.7.12 does not know yet. Found internally from backlog item 664.
+  - Continuous integration (CI) installs no Python package released less than seven days ago, dependencies and those of pre-commit's Python hooks included, so a compromised release has a week to be found before CI runs it. Dependabot's version updates wait the same seven days, and `CONTRIBUTING.md` says how to merge a security update sooner. Found internally from backlog item 861.
 - 2026-12-23
   - The README is shortened to what `findbig` is and how to install and use it. Reference detail moves to `docs/usage.md`, the continuous integration (CI) jobs, tool versions, and secrets to `CONTRIBUTING.md`, and the release process to `RELEASES.md`; the test of the help block reads `docs/usage.md`. Found internally from backlog item 847.
   - The README shows badges for the Release workflow, CodeQL, test coverage, the latest release, and the license, and no longer the fixed "main: stable" one. Found internally from backlog item 847.

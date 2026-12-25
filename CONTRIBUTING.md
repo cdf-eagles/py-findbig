@@ -5,6 +5,7 @@ Pull requests are squash merged into `main`. The branch prefix sets the [next ve
 ## Set up
 
 ```sh
+export PIP_UPLOADED_PRIOR_TO=P7D
 python3 -m venv .venv
 .venv/bin/pip install -r ci/requirements.txt
 PATH="$PWD/.venv/bin:$PATH" pre-commit install
@@ -78,6 +79,17 @@ Dependabot opens its pull requests weekly. After a Tool drift issue, raise the p
 | nFPM | `NFPM_VERSION` and `NFPM_SHA256` in `packages.yaml`, from the release's `checksums.txt` | Hand, after Tool drift |
 | Python, its end of life included | `PYTHON_VERSION` in `ci.yaml`, `packages.yaml`, and `release.yaml`, the same in all three | Hand, after Tool drift |
 | FreeBSD release for the package | `FREEBSD_RELEASE` in `packages.yaml` | Hand; Tool drift does not watch it |
+
+### Package cooldown
+
+CI installs no Python package released less than seven days ago
+(`PIP_UPLOADED_PRIOR_TO` in `ci.yaml`), and Dependabot's version updates wait the
+same seven days.
+
+Its security updates do not wait, so CI fails on one for a Python package until
+the release is seven days old. To merge it sooner, push a commit to its branch
+that sets `PIP_UPLOADED_PRIOR_TO` to `P0D` in `ci.yaml`, and restore `P7D` once
+the release is seven days old.
 
 ### Secrets
 

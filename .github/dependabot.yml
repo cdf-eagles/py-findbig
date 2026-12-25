@@ -5,6 +5,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
@@ -13,6 +15,8 @@ updates:
     directory: /ci
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       ci-python-tools:
         patterns: ["*"]
@@ -21,6 +25,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       pre-commit-hooks:
         patterns: ["*"]
@@ -32,6 +38,8 @@ updates:
       - /packaging/test/debian
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       package-test-images:
         patterns: ["*"]
@@ -41,6 +49,8 @@ updates:
     directory: /packaging/test/almalinux9
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     ignore:
       - dependency-name: almalinux
         update-types: ["version-update:semver-major"]
