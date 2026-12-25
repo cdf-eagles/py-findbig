@@ -25,11 +25,13 @@ env:
   SNYK_VERSION: 1.1309.1
   SNYK_SHA256: 728976a87371c5c631bd51a2d6f7d8dfcdcb59033cb020894c2ea85acb498d15
   PYTHON_VERSION: "3.13.18"
+  # pip skips packages less than seven days old; pre-commit's pip reads this too.
+  PIP_UPLOADED_PRIOR_TO: P7D
 
 jobs:
   lint:
     name: Lint
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - name: Check out code
@@ -73,7 +75,7 @@ jobs:
 
   secrets:
     name: Secret scan
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - name: Check out the full history
@@ -102,7 +104,7 @@ jobs:
 
   test:
     name: Test
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - name: Check out code
@@ -123,7 +125,7 @@ jobs:
 
   snyk:
     name: Snyk
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - name: Check out code
@@ -184,7 +186,7 @@ jobs:
       (github.event_name == 'pull_request' &&
        github.actor != 'dependabot[bot]' &&
        github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: read
@@ -256,4 +258,4 @@ jobs:
     permissions:
       contents: read
       issues: write
-    uses: cdf-eagles/.github/.github/workflows/tool-drift.yaml@a3ceea039aa09885488009ee39ac07d9e7cfdefe  # v1.1.1
+    uses: cdf-eagles/.github/.github/workflows/tool-drift.yaml@8681888d92e95143f51145cb184dcff88c044bc5  # v1.1.3
