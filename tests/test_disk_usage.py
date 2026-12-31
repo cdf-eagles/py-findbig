@@ -143,11 +143,11 @@ class TestDiskUsage(unittest.TestCase):
         self.assertEqual(sizes[self.tmp], sizes[other])
 
     def test_entry_that_cannot_be_read_is_kept(self):
-        """An entry that cannot be read is listed as 0 bytes."""
+        """An entry that cannot be read is kept and has no size."""
         entry = file_entry()
         entry.stat.side_effect = OSError
         self.assertTrue(findbig.first_name(entry, set()))
-        self.assertEqual(findbig.entry_size(entry, disk_usage=True), 0)
+        self.assertIsNone(findbig.entry_size(entry, disk_usage=True))
 
 
 if __name__ == "__main__":

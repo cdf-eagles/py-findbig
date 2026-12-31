@@ -132,21 +132,22 @@ class TestArguments(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("is not a directory", err)
 
-    def test_positive_counts_are_accepted(self):
-        """A whole number greater than 0 is returned as an integer."""
-        self.assertEqual(findbig.positive_int("3"), 3)
+    def test_whole_counts_are_accepted(self):
+        """A whole number, 0 included, is returned as an integer."""
+        self.assertEqual(findbig.row_count("3"), 3)
+        self.assertEqual(findbig.row_count("0"), 0)
 
     def test_other_counts_are_refused(self):
-        """Zero, negative, and non-integer counts are refused."""
-        for text in ("0", "-2", "ten", "1.5", ""):
+        """Negative and non-integer counts are refused."""
+        for text in ("-2", "ten", "1.5", ""):
             with self.assertRaises(argparse.ArgumentTypeError):
-                findbig.positive_int(text)
+                findbig.row_count(text)
 
-    def test_main_exits_2_on_zero_lines(self):
-        """-n 0 is a usage error with status 2, not a traceback."""
-        code, out, err = run_main(["-n", "0", self.tmp])
+    def test_main_exits_2_on_negative_lines(self):
+        """-n -1 is a usage error with status 2, not a traceback."""
+        code, out, err = run_main(["-n", "-1", self.tmp])
         self.assertEqual(code, 2)
-        self.assertIn("greater than 0", err)
+        self.assertIn("0 or more", err)
         self.assertNotIn("Traceback", err)
         self.assertEqual(out, "")
 
@@ -159,7 +160,7 @@ class TestArguments(unittest.TestCase):
         self.assertEqual(len(table_paths(out)), 2)
 
     def test_default_lines_follow_the_terminal(self):
-        """The default is the terminal's height less 5, and at least 1."""
+        """A table defaults to the height less 5, and at least 1 line."""
         for lines, expected in ((24, 19), (3, 1)):
             size = os.terminal_size((80, lines))
             with mock.patch.object(
@@ -275,19 +276,20 @@ class TestWalk(unittest.TestCase):
 
     @unittest.skipIf(os.geteuid() == 0, "root reads every directory")
     def test_unreadable_directories_are_reported(self):
-        """Each one is counted on standard error and the status is 1."""
+        """Each one is named on standard error and the status is 1."""
+        named = set()
         for name in ("locked-1", "locked-2"):
             locked = os.path.join(self.top, name)
             os.makedirs(locked)
             os.chmod(locked, 0)
             self.addCleanup(os.chmod, locked, 0o755)
+            named.add(f"cannot read {locked}")
             code, out, err = run_main([self.top])
             self.assertEqual(code, 1)
             self.assertTrue(line_for(out, self.big).endswith("2.0K"))
-            count = name[-1]
-            noun = "directory" if count == "1" else "directories"
-            self.assertIn(f": {count} {noun} could not be read", err)
-            self.assertEqual(len(err.splitlines()), 1)
+            lines = [line.split(": ", 1)[1] for line in err.splitlines()]
+            self.assertEqual(set(lines[:-1]), named)
+            self.assertEqual(lines[-1], "the totals are incomplete")
 
     def test_readable_tree_reports_nothing(self):
         """A tree read in full exits 0 with nothing on standard error."""
@@ -321,7 +323,7 @@ class TestWalk(unittest.TestCase):
         self.assertNotIn(" - ", line)
 
     def test_entries_that_vanish_during_the_walk(self):
-        """A file and a directory removed once listed count as 0 bytes."""
+        """Both count as 0 bytes, and neither is reported."""
         gone_dir = os.path.join(self.top, "gone-dir")
         gone_file = os.path.join(self.top, "gone-file")
         os.makedirs(gone_dir)
@@ -342,7 +344,8 @@ class TestWalk(unittest.TestCase):
                 yield remove_gone(entries)
 
         with mock.patch.object(findbig.os, "scandir", scandir):
-            output = run_findbig(self.top)
+            code, output, err = run_main([self.top])
+        self.assertEqual((code, err), (0, ""))
         gone = line_for(output, gone_file)
         self.assertTrue(gone.endswith("0B"))
         self.assertIn(" - ", gone)
@@ -361,8 +364,8 @@ class TestWalk(unittest.TestCase):
 
         os.makedirs(gone)
         with mock.patch.object(findbig.os, "scandir", scandir):
-            found = findbig.walk(self.top)
-        self.assertEqual((found.sizes[gone], found.unreadable), (0, []))
+            rows, unreadable = findbig.walk(self.top)
+        self.assertEqual((dict(rows)[gone], unreadable.count), (0, 0))
 
 
 class TestFileNames(unittest.TestCase):
@@ -413,7 +416,7 @@ class TestFileNames(unittest.TestCase):
             findbig,
             "walk",
             return_value=findbig.Walk(
-                {"bad-\udcff\udcfe-name": 1}, [], frozenset()
+                [("bad-\udcff\udcfe-name", 1)], findbig.Unreadable()
             ),
         ), contextlib.redirect_stdout(out):
             findbig.findbig("top", 5, csv_output=True)
@@ -439,7 +442,7 @@ class TestOneFileSystem(unittest.TestCase):
             self.assertTrue(
                 findbig.parse_args([flag, self.tmp]).one_file_system
             )
-        self.assertEqual(findbig.walk(self.tmp).sizes[self.tmp], 5120)
+        self.assertEqual(findbig.walk_sizes(self.tmp)[self.tmp], 5120)
 
     def test_device_is_compared(self):
         """An entry is on the device when its device number matches."""
@@ -480,12 +483,13 @@ class TestOneFileSystem(unittest.TestCase):
         """A search path gone before the walk is no error with -x either."""
         gone = os.path.join(self.tmp, "gone")
         options = findbig.Options(one_file_system=True)
-        self.assertEqual(findbig.walk(gone, options), findbig.walk(gone))
+        rows, unreadable = findbig.walk(gone, options)
+        self.assertEqual((rows, unreadable.count), ([(gone, 0)], 0))
 
     def test_same_file_system_is_walked(self):
         """With -x a directory on the search path's device is walked."""
         options = findbig.Options(one_file_system=True)
-        sizes = findbig.walk(self.tmp, options).sizes
+        sizes = findbig.walk_sizes(self.tmp, options)
         self.assertEqual(sizes[self.other], 4096)
 
 
@@ -514,7 +518,7 @@ class TestTwoPathsToOneDirectory(unittest.TestCase):
             return known if found == twin else found
 
         with mock.patch.object(findbig, "identity", identity):
-            return findbig.walk(self.tmp, options).sizes
+            return findbig.walk_sizes(self.tmp, options)
 
     def test_counted_once_at_the_nearest_path(self):
         """The nearest path is kept whichever name the walk meets first."""
@@ -716,7 +720,7 @@ class TestCsvOutput(unittest.TestCase):
 
     def test_rows_read_back_to_the_walk(self):
         """Paths and whole-byte sizes match the walk, largest first."""
-        expected = findbig.largest(findbig.walk_sizes(self.tmp), 10)
+        expected = findbig.walk(self.tmp, count=10).rows
         rows = self.csv_rows("-n", "10", self.tmp)[1:]
         self.assertEqual([(row[0], int(row[1])) for row in rows], expected)
 
@@ -808,7 +812,7 @@ class TestJsonOutput(unittest.TestCase):
 
     def test_records_read_back_to_the_walk(self):
         """Paths and whole-byte sizes match the walk, largest first."""
-        expected = findbig.largest(findbig.walk_sizes(self.tmp), 10)
+        expected = findbig.walk(self.tmp, count=10).rows
         records = self.json_records("-n", "10", self.tmp)
         self.assertIsInstance(records, list)
         self.assertEqual(
@@ -917,7 +921,10 @@ class TestUsageDocument(unittest.TestCase):
 
 def parser_options():
     """Return the option strings --help lists, such as -n and --csv."""
-    with mock.patch.object(sys, "argv", ["findbig.py"]):
+    # From Python 3.14, help for a terminal has color codes in it
+    with mock.patch.object(sys, "argv", ["findbig.py"]), mock.patch.dict(
+        os.environ, {"PYTHON_COLORS": "0"}
+    ):
         text = findbig.build_parser().format_help()
     return set(re.findall(r"(?<![\w-])(--?[A-Za-z][-A-Za-z]*)", text))
 

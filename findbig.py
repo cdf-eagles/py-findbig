@@ -17,15 +17,16 @@ import csv
 import dataclasses
 import fnmatch
 import heapq
+import itertools
 import json
 import os
 import re
 import shutil
 import sys
 import time
+import unicodedata
 import urllib.parse
 from datetime import datetime, timezone
-from operator import itemgetter
 
 # The release this script belongs to, as tagged on GitHub without the "v"
 __version__ = "0.9.0"
@@ -47,8 +48,10 @@ YEAR = 365 * DAY
 BLOCK = 512
 # A time less than this many seconds ahead is shown as an age of 0
 FUTURE_SLACK = 1
+# The most unreadable paths that are named, rather than only counted
+NAMED_UNREADABLE = 10
 
-Walk = collections.namedtuple("Walk", "sizes unreadable directories")
+Walk = collections.namedtuple("Walk", "rows unreadable")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -61,6 +64,79 @@ class Options:
     files_only: bool = False
     dirs_only: bool = False
     disk_usage: bool = False
+
+
+@dataclasses.dataclass
+class Directory:
+    """
+    A directory a walk has found: its place among the entries met, and the
+    total of the files counted in it so far.
+    """
+
+    path: str
+    parent: "Directory" = None
+    place: int = 0
+    total: int = 0
+
+
+class LargestRows:
+    """
+    The count largest of the entries added, or every one when count is 0,
+    without those smaller than min_size bytes.
+    """
+
+    def __init__(self, count, min_size=0):
+        self.count = count
+        self.min_size = min_size
+        # A heap: the first row is always the next one to give up
+        self.heap = []
+
+    def add(self, path, size, place):
+        """
+        Add an entry; of two the same size, the one with the lower place is
+        the larger.
+        """
+        if size < self.min_size:
+            return
+        row = (size, -place, path)
+        if self.count and len(self.heap) >= self.count:
+            heapq.heappushpop(self.heap, row)
+        else:
+            heapq.heappush(self.heap, row)
+
+    def in_order(self):
+        """Return the (path, size) pairs kept, largest first."""
+        rows = sorted(self.heap, reverse=True)
+        return [(path, size) for size, _, path in rows]
+
+
+class Unreadable:
+    """
+    The paths that could not be read: how many, and the first
+    NAMED_UNREADABLE of them.
+    """
+
+    def __init__(self):
+        self.count = 0
+        self.paths = []
+
+    def add(self, path):
+        """Count path, and keep it if it is one of the first."""
+        self.count += 1
+        if self.count <= NAMED_UNREADABLE:
+            self.paths.append(path)
+
+    def report(self):
+        """Return the lines that tell the user, or none if all was read."""
+        if not self.count:
+            return []
+        lines = [f"cannot read {visible(path)}" for path in self.paths]
+        more = self.count - len(self.paths)
+        if more:
+            noun = "path" if more == 1 else "paths"
+            lines.append(f"cannot read {more} more {noun}")
+        lines.append("the totals are incomplete")
+        return lines
 
 
 def human_size(size):
@@ -119,32 +195,83 @@ def visible(text):
     return "".join(parts)
 
 
+def char_width(char):
+    """
+    Return the number of terminal columns a printable character takes: 0
+    when it is drawn over the one before it, 2 when it is wide.
+    """
+    # The vowels and final consonants of decomposed Korean syllables
+    if "\u1160" <= char <= "\u11ff" or "\ud7b0" <= char <= "\ud7ff":
+        return 0
+    if unicodedata.category(char) in ("Mn", "Me"):
+        return 0
+    return 2 if unicodedata.east_asian_width(char) in ("W", "F") else 1
+
+
+def text_width(text):
+    """Return the number of terminal columns printable text takes."""
+    if text.isascii():
+        return len(text)
+    return sum(map(char_width, text))
+
+
+def start_of(text, width):
+    """Return the longest start of text that takes at most width columns."""
+    for index, char in enumerate(text):
+        width -= char_width(char)
+        if width < 0:
+            return text[:index]
+    return text
+
+
+def end_of(text, width):
+    """
+    Return the longest end of text that takes at most width columns, without
+    the marks of a character that did not fit.
+    """
+    start = len(text)
+    for index in range(len(text) - 1, -1, -1):
+        columns = char_width(text[index])
+        width -= columns
+        if width < 0:
+            break
+        if columns:
+            start = index
+    return text[start:]
+
+
 def fit(name, width):
     """
-    Return name in at most width characters: one that is longer keeps its
-    start and its last path component around CUT_MARK, or only its end when
-    that component alone does not fit.
+    Return name in at most width columns: one that is wider keeps its start
+    and its last path component around CUT_MARK, or only its end when that
+    component alone does not fit.
     """
-    if len(name) <= width:
+    if text_width(name) <= width:
         return name
     keep = width - len(CUT_MARK)
     index = name.rfind(os.sep, 0, len(name) - 1)
     last = name[index:] if index >= 0 else name
-    if len(last) >= keep:
-        return CUT_MARK + name[-keep:]
-    return name[: keep - len(last)] + CUT_MARK + last
+    room = keep - text_width(last)
+    if room <= 0:
+        return CUT_MARK + end_of(name, keep)
+    return start_of(name, room) + CUT_MARK + last
+
+
+def pad(name, width):
+    """Return name followed by the spaces that make it width columns wide."""
+    return name + " " * (width - text_width(name))
 
 
 def name_width(names):
     """
-    Return the width of the table's name column: the longest name, limited
+    Return the width of the table's name column: the widest name, limited
     to the terminal's width only when standard output is a terminal.
     """
-    longest = max([NAME_MIN_WIDTH] + [len(name) for name in names])
+    widest = max([NAME_MIN_WIDTH] + [text_width(name) for name in names])
     if not sys.stdout.isatty():
-        return longest
+        return widest
     columns = shutil.get_terminal_size().columns
-    return max(NAME_MIN_WIDTH, min(longest, columns - FIXED_WIDTH))
+    return max(NAME_MIN_WIDTH, min(widest, columns - FIXED_WIDTH))
 
 
 def creation_column(stat_type=os.stat_result):
@@ -176,16 +303,18 @@ def ages(path, field, now):
 def entry_size(entry, disk_usage=False):
     """
     Return a file entry's size in bytes, or with disk_usage the space
-    allocated to it: 0 for a symbolic link or an entry that can no longer be
-    read.
+    allocated to it: 0 for a symbolic link or an entry that has vanished, and
+    None for one that cannot be read.
     """
     try:
         if entry.is_symlink():
             return 0
         info = entry.stat(follow_symlinks=False)
         return info.st_blocks * BLOCK if disk_usage else info.st_size
-    except OSError:
+    except FileNotFoundError:
         return 0
+    except OSError:
+        return None
 
 
 def is_directory(entry):
@@ -294,83 +423,73 @@ def covered(path, device, seen, options):
                 yield entry, directory
 
 
-def walk(top, options=None):
+def walk(top, options=None, count=0):
     """
-    Return a Walk: the size in bytes of top and of every file and directory
-    under it, and the directories that could not be read. A directory's size
-    is the total of the files below it. Symbolic links count as 0 bytes and
-    are not followed, and an entry that vanishes or cannot be read counts as
-    0 bytes; a directory that vanishes is not one that could not be read.
-    A directory that several paths lead to is walked, counted, and listed
-    once, at the path nearest to top. With options.one_file_system, an entry
-    on another file system than top's is neither walked, counted, nor listed,
-    and neither is an entry whose name matches one of options.exclude. With
-    options.disk_usage, a file's size is the space allocated to it, and a
-    hard-linked file is counted and listed once, at the name nearest to top.
+    Return a Walk: the (path, size in bytes) rows of the count largest of top
+    and every file and directory under it, or of all when count is 0, largest
+    first, and the paths that could not be read. Only what is listed is kept,
+    so the memory a walk takes depends on the number of directories and on
+    count, not on the number of files.
+
+    A directory's size is the total of the files below it, and it is listed
+    before an entry of the same size in it. Symbolic links count as 0 bytes
+    and are not followed, and an entry that vanishes or cannot be read counts
+    as 0 bytes; one that vanishes is not one that could not be read. A
+    directory that several paths lead to is walked, counted, and listed once,
+    at the path nearest to top.
+
+    With options.one_file_system, an entry on another file system than top's
+    is neither walked, counted, nor listed, and neither is an entry whose name
+    matches one of options.exclude. With options.disk_usage, a file's size is
+    the space allocated to it, and a hard-linked file is counted and listed
+    once, at the name nearest to top. options.min_size, options.files_only,
+    and options.dirs_only limit what is listed, not what is counted.
     """
     options = options or Options()
     device = device_of(top) if options.one_file_system else None
-    sizes = {}
-    unreadable = []
-    subdirectories = {}
+    rows = LargestRows(count, options.min_size)
+    unreadable = Unreadable()
+    directories = []
+    places = itertools.count()
     seen = identities(top)
     # First in, first out, so the path nearest to top is met first
-    pending = collections.deque([top])
+    pending = collections.deque([Directory(top)])
     while pending:
-        path = pending.popleft()
-        # Placed before its entries so a directory sorts ahead of a tie
-        sizes[path] = 0
-        found = []
-        total = 0
+        current = pending.popleft()
+        current.place = next(places)
+        directories.append(current)
         try:
-            for entry, directory in covered(path, device, seen, options):
+            for entry, directory in covered(
+                current.path, device, seen, options
+            ):
                 if directory:
-                    found.append(entry.path)
-                else:
-                    size = entry_size(entry, options.disk_usage)
-                    sizes[entry.path] = size
-                    total += size
+                    pending.append(Directory(entry.path, current))
+                    continue
+                size = entry_size(entry, options.disk_usage)
+                if size is None:
+                    unreadable.add(entry.path)
+                    size = 0
+                current.total += size
+                if not options.dirs_only:
+                    rows.add(entry.path, size, next(places))
         except FileNotFoundError:
             pass
         except OSError:
-            unreadable.append(path)
-        sizes[path] = total
-        subdirectories[path] = found
-        pending.extend(found)
+            unreadable.add(current.path)
 
-    # A directory is listed before everything under it, so reversed order
+    # A directory is met before everything under it, so reversed order
     # totals every subdirectory before its parent.
-    for path in reversed(list(subdirectories)):
-        sizes[path] += sum(sizes[sub] for sub in subdirectories[path])
-    return Walk(sizes, unreadable, frozenset(subdirectories))
+    for current in reversed(directories):
+        if current.parent:
+            current.parent.total += current.total
+        if not options.files_only:
+            rows.add(current.path, current.total, current.place)
+    return Walk(rows.in_order(), unreadable)
 
 
-def walk_sizes(top):
-    """Return only the sizes of walk(top)."""
-    return walk(top).sizes
-
-
-def listed(found, options):
-    """
-    Return the sizes of the entries of a Walk that options list: at least
-    options.min_size bytes, and only directories, or only entries that are
-    not, when options ask for one of them.
-    """
-    sizes = {}
-    for path, size in found.sizes.items():
-        directory = path in found.directories
-        if directory and options.files_only:
-            continue
-        if not directory and options.dirs_only:
-            continue
-        if size >= options.min_size:
-            sizes[path] = size
-    return sizes
-
-
-def largest(sizes, count):
-    """Return the count largest (path, size) pairs, largest first."""
-    return heapq.nlargest(count, sizes.items(), key=itemgetter(1))
+def walk_sizes(top, options=None):
+    """Return the size of every path of walk(top, options)."""
+    return dict(walk(top, options).rows)
 
 
 def print_table(rows):
@@ -392,7 +511,7 @@ def print_table(rows):
     for name, (path, size) in zip(names, rows):
         created, modified = ages(path, field, now)
         print(
-            f"{fit(name, width):<{width}} | {created:<{AGE_WIDTH}} | "
+            f"{pad(fit(name, width), width)} | {created:<{AGE_WIDTH}} | "
             f"{modified:<{AGE_WIDTH}} | {human_size(size):>{SIZE_WIDTH}}"
         )
 
@@ -496,14 +615,12 @@ def findbig(
     options=None,
 ):
     """
-    Walk search_path and print its largest files and directories, as a table,
-    as comma-separated values when csv_output is true, or as JSON when
-    json_output is true. Return the number of directories that could not be
-    read.
+    Walk search_path and print its rows_to_print largest files and
+    directories, or all of them when that is 0, as a table, as comma-separated
+    values when csv_output is true, or as JSON when json_output is true.
+    Return the paths that could not be read, as an Unreadable.
     """
-    options = options or Options()
-    found = walk(search_path, options)
-    rows = largest(listed(found, options), rows_to_print)
+    rows, unreadable = walk(search_path, options, rows_to_print)
     if csv_output:
         write_names_as_bytes()
         write_csv(rows)
@@ -511,17 +628,14 @@ def findbig(
         write_json(rows)
     else:
         print_table(rows)
-    return len(found.unreadable)
+    return unreadable
 
 
-def report_unreadable(count):
-    """Tell standard error how many directories could not be read."""
-    noun = "directory" if count == 1 else "directories"
-    print(
-        f"{os.path.basename(sys.argv[0])}: {count} {noun} could not be read, "
-        "so the totals are incomplete",
-        file=sys.stderr,
-    )
+def report_unreadable(unreadable):
+    """Name on standard error what could not be read."""
+    program = os.path.basename(sys.argv[0])
+    for line in unreadable.report():
+        print(f"{program}: {line}", file=sys.stderr)
 
 
 def existing_directory(path):
@@ -531,15 +645,15 @@ def existing_directory(path):
     return path
 
 
-def positive_int(text):
-    """Return text as an integer if it is a whole number greater than 0"""
+def row_count(text):
+    """Return text as an integer if it is a whole number, 0 included"""
     try:
         value = int(text)
     except ValueError:
-        value = 0
-    if value <= 0:
+        value = -1
+    if value < 0:
         raise argparse.ArgumentTypeError(
-            f"{text} is not a whole number greater than 0"
+            f"{text} is not a whole number of 0 or more"
         )
     return value
 
@@ -569,6 +683,11 @@ def size_in_bytes(text):
     return int(number) * 1024**power
 
 
+def table_lines():
+    """Return the lines a table has by default: those the terminal holds"""
+    return max(1, shutil.get_terminal_size().lines - 5)
+
+
 def build_parser():
     """Return the command line parser"""
     parser = argparse.ArgumentParser(
@@ -591,9 +710,10 @@ def build_parser():
         "--num",
         dest="lines_to_print",
         metavar="LINES",
-        type=positive_int,
-        default=max(1, shutil.get_terminal_size().lines - 5),
-        help="The number of lines to display.",
+        type=row_count,
+        default=argparse.SUPPRESS,
+        help="The number of lines to display; 0 displays every one. "
+        f"(default: {table_lines()}, or 0 with --csv or --json)",
     )
     parser.add_argument(
         "-x",
@@ -665,7 +785,11 @@ def build_parser():
 
 def parse_args(argv=None):
     """Return the parsed command line arguments"""
-    return build_parser().parse_args(argv)
+    args = build_parser().parse_args(argv)
+    if "lines_to_print" not in args:
+        every = args.csv_output or args.json_output
+        args.lines_to_print = 0 if every else table_lines()
+    return args
 
 
 def discard_output():
@@ -701,7 +825,7 @@ def main(argv=None):
     except KeyboardInterrupt:
         discard_output()
         sys.exit(130)
-    if unreadable:
+    if unreadable.count:
         report_unreadable(unreadable)
         sys.exit(1)
 
