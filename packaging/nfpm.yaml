@@ -27,7 +27,3 @@ contents:
 rpm:
   signature:
     key_file: build/rpm-signing.asc
-apk:
-  signature:
-    key_file: build/apk-signing.rsa
-    key_name: py-findbig

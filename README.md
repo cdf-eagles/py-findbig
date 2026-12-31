@@ -101,7 +101,7 @@ Download a [release](https://github.com/cdf-eagles/py-findbig/releases) file and
 |---|---|
 | `.deb` | `sudo apt install ./findbig_<version>_all.deb` |
 | `.rpm` | `sudo dnf install ./findbig-<version>-1.noarch.rpm` |
-| `.apk` | Install the key with the `wget` command under [Alpine Linux](#alpine-linux), then `sudo apk add ./findbig_<version>_noarch.apk` |
+| `.apk` | Install the key with the `wget` command under [Alpine Linux](#alpine-linux), then `sudo apk add ./findbig_<version>_noarch.apk`. Needs apk-tools 2.14.3 or later |
 | `.pkg` | `sudo pkg install python3`, then `sudo pkg add ./findbig-<version>.pkg` |
 | `findbig.py` | None; run `python3 findbig.py` |
 

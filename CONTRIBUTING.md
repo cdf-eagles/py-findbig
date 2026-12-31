@@ -23,13 +23,13 @@ shellcheck -s sh scripts/*.sh packaging/*.sh packaging/freebsd/build-pkg.sh pack
 python3 -m unittest discover -s tests -t .
 ```
 
-* The tests need only the Python standard library and `git`.
+* The tests need only the Python standard library, `git`, and `openssl`.
 * After changing an option, update the [manual page](docs/findbig.1) and the help block in [docs/usage.md](docs/usage.md). Tests compare both with the code; the help block's test is skipped before Python 3.13.
 * Keep the release scripts in portable `sh`: they run on macOS and Linux.
 
 ## Build the packages
 
-`packaging/` builds the `.deb`, `.rpm`, and `.apk` with nFPM. With `nfpm` on `PATH`, build them with throwaway signing keys, then install and run each one with Docker:
+`packaging/` builds the `.deb`, `.rpm`, and `.apk` with nFPM, and `packaging/sign_apk.py` signs the `.apk` over SHA-256. With `nfpm` on `PATH`, build them with throwaway signing keys, then install and run each one with Docker:
 
 ```sh
 mkdir -p build
@@ -60,7 +60,7 @@ The continuous integration (CI) workflow, `.github/workflows/ci.yaml`, runs on p
 | Test | The unit tests |
 | Snyk | Fails on a high or critical issue in `ci/requirements.txt`, a scan error, or a missing `SNYK_TOKEN` |
 | SonarCloud | Sends the analysis and test coverage, and fails when the quality gate does, which includes 80 percent coverage of new code. Runs on pushes to `main` and on this repository's own pull requests |
-| Packages / Linux | Builds the `.deb`, `.rpm`, and `.apk`, then installs, removes, reinstalls, and runs each as `nobody` on Debian 13, AlmaLinux 9 and 10, and Alpine Linux. Checks the `.rpm` signature |
+| Packages / Linux | Builds the `.deb`, `.rpm`, and `.apk`, then installs, removes, reinstalls, and runs each as `nobody` on Debian 13, AlmaLinux 9 and 10, and Alpine Linux. Checks the `.rpm` signature, and that the `.apk` is signed over SHA-256 |
 | Packages / FreeBSD | Lints the manual page, then builds, installs, runs, and removes the package in a FreeBSD virtual machine |
 | Tool drift | Weekly; opens an issue when a pinned tool has a newer release |
 

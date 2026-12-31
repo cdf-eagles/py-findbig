@@ -1,12 +1,14 @@
 #!/bin/sh
 #
-# Build the .deb, .rpm, and .apk packages of findbig with nFPM.
+# Build the .deb, .rpm, and .apk packages of findbig with nFPM. nFPM signs
+# the .rpm; sign_apk.py signs the .apk over SHA-256.
 #
 # Usage: build-linux-packages.sh <version> <findbig.py> <output-dir>
 #
-# Run from the repository root with nfpm on PATH, the .apk signing key, an
-# RSA private key in PEM form, at build/apk-signing.rsa, and the .rpm
-# signing key, an unencrypted OpenPGP private key, at build/rpm-signing.asc.
+# Run from the repository root with nfpm and openssl on PATH, the .apk
+# signing key, an RSA private key in PEM form, at build/apk-signing.rsa, and
+# the .rpm signing key, an unencrypted OpenPGP private key, at
+# build/rpm-signing.asc.
 
 set -eu
 
@@ -51,3 +53,5 @@ for packager in deb rpm apk; do
     VERSION=${version} nfpm package --packager "${packager}" \
         --config packaging/nfpm.yaml --target "${outdir}/"
 done
+python3 packaging/sign_apk.py build/apk-signing.rsa py-findbig.rsa.pub \
+    "${outdir}/findbig_${version}_noarch.apk"

@@ -1,5 +1,7 @@
 # Changelog
 
+- 2026-12-31
+  - The `.apk` is signed over Secure Hash Algorithm 256 (SHA-256) instead of SHA-1, which the National Institute of Standards and Technology (NIST) no longer allows for signatures. nFPM signs an `.apk` only over SHA-1, so it now builds the `.apk` unsigned and `packaging/sign_apk.py` signs it, with the same key. The `Packages` job fails when the `.apk` holds any other signature. Installing the `.apk` from a downloaded file now needs apk-tools 2.14.3 or later, because older versions crash on a SHA-256 signature; installing from the package repository does not. Found internally from backlog item 918.
 - 2026-12-30
   - The workflow files are checked by arbitre v3.2.0, a maintained fork of actionlint, instead of actionlint, because actionlint has had no commit since April 2026. The checks stay the same, plus about 15 that only arbitre has. arbitre knows the Ubuntu 26.04 runner labels, so `.github/actionlint.yaml` is removed. Until 2027-01-03, the job's hooks step accepts Python packages uploaded before 2026-12-27, because this release is less than seven days old. Found internally from backlog item 345.
 - 2026-12-28
