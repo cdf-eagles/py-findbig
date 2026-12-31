@@ -64,7 +64,7 @@ sudo curl -fsSLo /etc/yum.repos.d/packages.repo https://cdf-eagles.github.io/pac
 sudo dnf install findbig
 ```
 
-Accept the signing key only if its fingerprint is `CFB4 69E9 9EB8 7CAA 961E  BF13 9241 DF59 F784 6543`.
+Before accepting the signing keys, compare each fingerprint with the [published ones](https://github.com/cdf-eagles/packages#keys).
 
 ### Alpine Linux
 

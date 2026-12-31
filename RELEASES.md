@@ -13,7 +13,7 @@ gh attestation verify findbig.py --repo cdf-eagles/py-findbig
 
 On Linux, use `sha256sum` in place of `shasum -a 256`.
 
-From v0.7.0, [`packaging/packages-signing.asc`](packaging/packages-signing.asc) verifies the signature of the `.rpm`.
+[`packaging/packages-signing.asc`](packaging/packages-signing.asc) verifies the signature of the `.rpm`. For v0.7.0 to v0.10.0, use the [earlier key](https://github.com/cdf-eagles/packages/blob/main/keys/packages-signing-old.asc).
 
 ## Versions
 

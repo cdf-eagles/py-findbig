@@ -123,7 +123,7 @@ jobs:
             cp "${committed}" build/rpm-signing.pub.asc
           else
             gpg --batch --quiet --passphrase '' --quick-generate-key \
-              "py-findbig CI key <noreply@github.com>" ed25519 sign 1d
+              "py-findbig CI key <noreply@github.com>" rsa4096 sign 1d
             gpg --batch --armor --export-secret-keys > build/rpm-signing.asc
             gpg --batch --armor --export > build/rpm-signing.pub.asc
           fi
