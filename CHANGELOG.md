@@ -2,6 +2,12 @@
 
 - 2026-12-31
   - The `.apk` is signed over Secure Hash Algorithm 256 (SHA-256) instead of SHA-1, which the National Institute of Standards and Technology (NIST) no longer allows for signatures. nFPM signs an `.apk` only over SHA-1, so it now builds the `.apk` unsigned and `packaging/sign_apk.py` signs it, with the same key. The `Packages` job fails when the `.apk` holds any other signature. Installing the `.apk` from a downloaded file now needs apk-tools 2.14.3 or later, because older versions crash on a SHA-256 signature; installing from the package repository does not. Found internally from backlog item 918.
+  - `--csv` and `--json` list every entry unless `-n` gives a number, where they stopped at the default number of lines, 19 in a pipe, so the documented `jq` example missed files. This changes the default: a script that relied on the short output must now pass `-n`. Found internally from backlog item 919.
+  - `-n 0` lists every entry in any format; it was a usage error. Found internally from backlog item 919.
+  - A file that cannot be read is reported and makes the exit status 1, where it counted as 0 bytes in silence. The first 10 files and directories that could not be read are named on standard error, with how many more there are; only a number of directories was given before. Found internally from backlog item 919.
+  - The table's columns line up when a name holds wide characters, such as Japanese ones, or combining accents. Found internally from backlog item 919.
+  - A walk keeps only the directories and the lines it lists in memory, not every path: 525,000 entries take 32 MB instead of 142 MB. When every entry is listed, every path is still kept. Found internally from backlog item 919.
+  - The unit tests pass when they run in a terminal with Python 3.14 or later, where the colors in the help text hid the options from the manual page's test. Found internally from backlog item 919.
 - 2026-12-30
   - The workflow files are checked by arbitre v3.2.0, a maintained fork of actionlint, instead of actionlint, because actionlint has had no commit since April 2026. The checks stay the same, plus about 15 that only arbitre has. arbitre knows the Ubuntu 26.04 runner labels, so `.github/actionlint.yaml` is removed. Until 2027-01-03, the job's hooks step accepts Python packages uploaded before 2026-12-27, because this release is less than seven days old. Found internally from backlog item 345.
 - 2026-12-28

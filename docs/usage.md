@@ -20,7 +20,8 @@ positional arguments:
 
 options:
   -h, --help            show this help message and exit
-  -n, --num LINES       The number of lines to display. (default: 19)
+  -n, --num LINES       The number of lines to display; 0 displays every one.
+                        (default: 19, or 0 with --csv or --json)
   -x, --one-file-system
                         Skip files and directories on file systems other than
                         the search path's own. (default: False)
@@ -45,7 +46,8 @@ options:
 Example: findbig.py -n 10 /tmp
 ```
 
-* `-n` defaults to the terminal's height less 5, and takes a whole number greater than 0.
+* `-n` defaults to every entry with `--csv` and `--json`. For the table it defaults to the terminal's height less 5, or to 19 when the output goes to a file or a pipe.
+* Listing every entry takes more memory, because every path is then kept.
 * `--min-size` takes a whole number, with the unit in upper or lower case.
 * `--exclude` matches the whole name of each entry under the search path, never a path, so a pattern that holds a slash (`.git/`, `src/build`) is a usage error. Case matters. Quote a pattern such as `'*.iso'` so that the shell does not expand it.
 * `--files` includes symbolic links. The directories above a large file repeat its bytes and fill the first rows; `--files` leaves them out.
@@ -57,7 +59,7 @@ Example: findbig.py -n 10 /tmp
 * Symbolic links are listed, not followed, and count as 0 bytes. The search path itself may be a link to a directory.
 * A directory that several paths lead to is counted and listed once, at the path nearest to the search path: on macOS, `/Users` and not `/System/Volumes/Data/Users`; on Linux, a bind mount. Two cases are counted again: a single file mounted at a second path, and a FreeBSD `nullfs` mount unless `-x` is given.
 * Mounted file systems are walked. `-x` leaves them out, telling them apart by device number, so `findbig -x /` skips `/proc` and network mounts. On macOS `/` and `/Users` share a number, so it still includes `/Users`.
-* An entry that vanishes during the walk, or a directory that cannot be read, counts as 0 bytes.
+* A file or directory that vanishes during the walk, or that cannot be read, counts as 0 bytes. One that cannot be read is also [reported](#exit-statuses).
 
 ## How sizes are measured
 
@@ -75,6 +77,7 @@ Example: findbig.py -n 10 /tmp
 * Units are 1024 each: bytes (B), kilobytes (K), megabytes (M), gigabytes (G), and terabytes (T).
 * `Created` is the time since the entry's birth. Where Python reports no birth time, as on Linux, the column is `Changed`, the time since the inode last changed.
 * Times are the entry's own, so a symbolic link shows its own and not its target's. `-` is a time that cannot be read or is not recorded; `future` is one more than a second ahead.
+* Columns line up when a path holds wide characters, such as Japanese ones, or combining accents, on a terminal that draws them at their standard width.
 * On a terminal, a path that is too wide keeps its start and its last component around `...`. Nothing is cut in a file or a pipe.
 * A backslash is doubled, and a character that cannot be printed, or a byte that is not valid 8-bit Unicode Transformation Format (UTF-8), is shown as an escape (`\n`, `\x1b`, `\xff`), so a name cannot split a row or change the terminal.
 
@@ -124,8 +127,16 @@ findbig --json | jq -r '.[] | select(.size_bytes > 40000000) | "\(.size_bytes)\t
 | Status | Meaning |
 |---|---|
 | 0 | Success |
-| 1 | A directory could not be read, so the totals above it are too low; standard error says how many. Or the reader closed the output early, as `head` does |
+| 1 | A file or directory could not be read, so the totals above it are too low. Or the reader closed the output early, as `head` does |
 | 2 | Usage error, such as a search path that is not a directory |
 | 130 | Interrupted |
 
-A directory that only vanished during the walk is not reported.
+After the output, standard error names the first 10 paths that could not be read, escaped as in the table, and says how many more there are:
+
+```text
+findbig: cannot read ./private
+findbig: cannot read ./shared/notes.txt
+findbig: the totals are incomplete
+```
+
+A file or directory that only vanished during the walk is not reported.
