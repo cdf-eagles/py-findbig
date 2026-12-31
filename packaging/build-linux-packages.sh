@@ -49,9 +49,11 @@ mkdir -p build/stage "${outdir}"
 install -m 0755 "${script}" build/stage/findbig
 gzip -9nc docs/findbig.1 > build/stage/findbig.1.gz
 
-for packager in deb rpm apk; do
+for packager in deb rpm; do
     VERSION=${version} nfpm package --packager "${packager}" \
         --config packaging/nfpm.yaml --target "${outdir}/"
 done
-python3 packaging/sign_apk.py build/apk-signing.rsa py-findbig.rsa.pub \
-    "${outdir}/findbig_${version}_noarch.apk"
+VERSION=${version} nfpm package --packager apk \
+    --config packaging/nfpm.yaml --target build/unsigned.apk
+python3 packaging/sign_apk.py < build/unsigned.apk \
+    > "${outdir}/findbig_${version}_noarch.apk"

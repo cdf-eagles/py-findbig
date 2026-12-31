@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Sign an unsigned .apk in place over SHA-256.
+"""Sign an unsigned .apk over SHA-256.
 
-Usage: sign_apk.py <private-key> <public-key-name> <package.apk>
+Usage: sign_apk.py < unsigned.apk > signed.apk
 
-The private key is an unencrypted RSA key in PEM form. apk looks for the
-public key as /etc/apk/keys/<public-key-name>. Needs openssl on PATH.
+Run from the repository root with openssl on PATH and the signing key, an
+unencrypted RSA private key in PEM form, at build/apk-signing.rsa. apk
+looks for the public key as /etc/apk/keys/py-findbig.rsa.pub.
 
 An unsigned .apk is two gzip streams: the control segment, which holds
 .PKGINFO, and the data segment. The signature covers the bytes of the
 control segment, and goes in front of both as a third gzip stream that
-holds one file, .SIGN.RSA256.<public-key-name>. .PKGINFO holds the
+holds one file, .SIGN.RSA256.py-findbig.rsa.pub. .PKGINFO holds the
 SHA-256 checksum of the data segment.
 """
 
@@ -19,6 +20,8 @@ import sys
 import tarfile
 import zlib
 
+PRIVATE_KEY = "build/apk-signing.rsa"
+SIGNATURE_NAME = ".SIGN.RSA256.py-findbig.rsa.pub"
 GZIP_WBITS = 31
 
 
@@ -45,49 +48,39 @@ def first_name(stream):
     return header[:100].rstrip(b"\0").decode("utf-8", "replace")
 
 
-def signature_segment(signature, name):
-    """Return the gzip stream that holds signature as the file name."""
-    info = tarfile.TarInfo(name)
+def signature_segment(signature):
+    """Return the gzip stream that holds the signature's file."""
+    info = tarfile.TarInfo(SIGNATURE_NAME)
     info.size = len(signature)
     padding = -len(signature) % tarfile.BLOCKSIZE
     segment = info.tobuf(tarfile.USTAR_FORMAT) + signature + bytes(padding)
     return gzip.compress(segment, mtime=0)
 
 
-def sign(package, private_key, key_name):
+def sign(package):
     """Return package, the bytes of an unsigned .apk, with a signature."""
     streams = split_streams(package)
     if len(streams) != 2 or first_name(streams[0]) != ".PKGINFO":
         raise ValueError("not an unsigned .apk")
     signature = subprocess.run(
-        ["openssl", "dgst", "-sha256", "-sign", private_key],
+        ["openssl", "dgst", "-sha256", "-sign", PRIVATE_KEY],
         input=streams[0],
         stdout=subprocess.PIPE,
         check=True,
     ).stdout
-    return signature_segment(signature, f".SIGN.RSA256.{key_name}") + package
+    return signature_segment(signature) + package
 
 
-def main(args):
-    """Sign the package that args name; return the exit status."""
-    if len(args) != 3:
-        print(
-            "usage: sign_apk.py <private-key> <public-key-name> <package.apk>",
-            file=sys.stderr,
-        )
-        return 64
-    private_key, key_name, path = args
+def main():
+    """Sign the package on standard input; return the exit status."""
     try:
-        with open(path, "rb") as file:
-            package = file.read()
-        signed = sign(package, private_key, key_name)
-        with open(path, "wb") as file:
-            file.write(signed)
+        signed = sign(sys.stdin.buffer.read())
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
-        print(f"{path}: {error}", file=sys.stderr)
+        print(f"sign_apk.py: {error}", file=sys.stderr)
         return 1
+    sys.stdout.buffer.write(signed)
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main())

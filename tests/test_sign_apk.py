@@ -1,6 +1,5 @@
 """Tests for packaging/sign_apk.py, run with python3 -m unittest."""
 
-import contextlib
 import gzip
 import importlib.util
 import io
@@ -10,10 +9,10 @@ import subprocess
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(ROOT, "packaging", "sign_apk.py")
-KEY_NAME = "test.rsa.pub"
 
 
 def load():
@@ -48,7 +47,7 @@ class TestSignApk(unittest.TestCase):
         cls.keys = tempfile.mkdtemp()
         cls.addClassCleanup(shutil.rmtree, cls.keys)
         cls.private = os.path.join(cls.keys, "test.rsa")
-        cls.public = os.path.join(cls.keys, KEY_NAME)
+        cls.public = os.path.join(cls.keys, "test.rsa.pub")
         cls.openssl("genrsa", "-out", cls.private, "2048")
         cls.openssl("pkey", "-in", cls.private, "-pubout", "-out", cls.public)
 
@@ -59,18 +58,20 @@ class TestSignApk(unittest.TestCase):
             ["openssl", *args], input=data, capture_output=True, check=True
         )
 
-    def setUp(self):
-        self.path = os.path.join(self.keys, f"{self.id()}.apk")
-
     def run_main(self, package, key=None):
-        """Write package, sign it; return the status, stderr, and result."""
-        with open(self.path, "wb") as file:
-            file.write(package)
+        """Sign package; return the status, stderr, and stdout's bytes."""
+        stdin = io.TextIOWrapper(io.BytesIO(package))
+        output = io.BytesIO()
+        stdout = io.TextIOWrapper(output)
         stderr = io.StringIO()
-        with contextlib.redirect_stderr(stderr):
-            status = sign_apk.main([key or self.private, KEY_NAME, self.path])
-        with open(self.path, "rb") as file:
-            return status, stderr.getvalue(), file.read()
+        with (
+            mock.patch.object(sign_apk, "PRIVATE_KEY", key or self.private),
+            mock.patch.multiple(
+                "sys", stdin=stdin, stdout=stdout, stderr=stderr
+            ),
+        ):
+            status = sign_apk.main()
+        return status, stderr.getvalue(), output.getvalue()
 
     def test_signature_verifies_over_the_control_segment(self):
         """openssl verifies the signature with SHA-256 and the public key."""
@@ -79,7 +80,7 @@ class TestSignApk(unittest.TestCase):
         first, control, data = sign_apk.split_streams(signed)
         self.assertEqual((control, data), (CONTROL, DATA))
         self.assertEqual(
-            sign_apk.first_name(first), f".SIGN.RSA256.{KEY_NAME}"
+            sign_apk.first_name(first), ".SIGN.RSA256.py-findbig.rsa.pub"
         )
         content = gzip.decompress(first)
         block = tarfile.BLOCKSIZE
@@ -98,7 +99,7 @@ class TestSignApk(unittest.TestCase):
         self.assertEqual(self.run_main(CONTROL + DATA), first)
 
     def test_refuses_what_is_not_an_unsigned_apk(self):
-        """A refused file keeps its bytes."""
+        """A refused package gives a message and no output."""
         signed = self.run_main(CONTROL + DATA)[2]
         cases = {
             "signed": (signed, "not an unsigned .apk"),
@@ -113,22 +114,15 @@ class TestSignApk(unittest.TestCase):
                 status, stderr, after = self.run_main(package)
                 self.assertEqual(status, 1)
                 self.assertIn(message, stderr)
-                self.assertEqual(after, package)
+                self.assertEqual(after, b"")
 
-    def test_a_missing_key_leaves_the_package_unsigned(self):
-        """openssl's failure is reported, and the file keeps its bytes."""
+    def test_a_missing_key_gives_no_package(self):
+        """openssl's failure is reported, and nothing is written."""
         missing = os.path.join(self.keys, "missing.rsa")
         status, stderr, after = self.run_main(CONTROL + DATA, missing)
         self.assertEqual(status, 1)
         self.assertIn("returned non-zero exit status", stderr)
-        self.assertEqual(after, CONTROL + DATA)
-
-    def test_wrong_number_of_arguments(self):
-        """The usage goes to standard error with exit status 64."""
-        stderr = io.StringIO()
-        with contextlib.redirect_stderr(stderr):
-            self.assertEqual(sign_apk.main([]), 64)
-        self.assertIn("usage: sign_apk.py", stderr.getvalue())
+        self.assertEqual(after, b"")
 
 
 if __name__ == "__main__":
