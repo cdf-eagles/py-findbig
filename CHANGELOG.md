@@ -8,6 +8,7 @@
   - The table's columns line up when a name holds wide characters, such as Japanese ones, or combining accents. Found internally from backlog item 919.
   - A walk keeps only the directories and the lines it lists in memory, not every path: 525,000 entries take 32 MB instead of 142 MB. When every entry is listed, every path is still kept. Found internally from backlog item 919.
   - The unit tests pass when they run in a terminal with Python 3.14 or later, where the colors in the help text hid the options from the manual page's test. Found internally from backlog item 919.
+  - `__version__` is 0.10.0 for the v0.10.0 release, which lists every entry with `--csv` and `--json` by default, names what it could not read, and signs the `.apk` over SHA-256; the help text in `docs/usage.md` follows it.
 - 2026-12-30
   - The workflow files are checked by arbitre v3.2.0, a maintained fork of actionlint, instead of actionlint, because actionlint has had no commit since April 2026. The checks stay the same, plus about 15 that only arbitre has. arbitre knows the Ubuntu 26.04 runner labels, so `.github/actionlint.yaml` is removed. Until 2027-01-03, the job's hooks step accepts Python packages uploaded before 2026-12-27, because this release is less than seven days old. Found internally from backlog item 345.
 - 2026-12-28

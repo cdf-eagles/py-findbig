@@ -29,7 +29,7 @@ import urllib.parse
 from datetime import datetime, timezone
 
 # The release this script belongs to, as tagged on GitHub without the "v"
-__version__ = "0.9.0"
+__version__ = "0.10.0"
 NAME_MIN_WIDTH = 16
 # Marks the part cut out of a name wider than its column
 CUT_MARK = "..."

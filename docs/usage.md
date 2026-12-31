@@ -41,7 +41,7 @@ options:
                         UTC times) instead of the table. (default: False)
   --json                Write a JSON array of objects (path, size in bytes,
                         and UTC times) instead of the table. (default: False)
-  -V, --version         Show the release version (v0.9.0) and exit.
+  -V, --version         Show the release version (v0.10.0) and exit.
 
 Example: findbig.py -n 10 /tmp
 ```
