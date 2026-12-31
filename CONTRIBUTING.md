@@ -36,7 +36,7 @@ mkdir -p build
 openssl genrsa -out build/apk-signing.rsa 2048
 openssl pkey -in build/apk-signing.rsa -pubout -out build/apk-signing.rsa.pub
 export GNUPGHOME="$(mktemp -d)"
-gpg --batch --passphrase '' --quick-generate-key "test <noreply@github.com>" ed25519 sign 1d
+gpg --batch --passphrase '' --quick-generate-key "test <noreply@github.com>" rsa4096 sign 1d
 gpg --batch --armor --export-secret-keys > build/rpm-signing.asc
 gpg --batch --armor --export > build/rpm-signing.pub.asc
 unset GNUPGHOME
